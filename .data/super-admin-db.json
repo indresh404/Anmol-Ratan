@@ -1,0 +1,403 @@
+{
+  "society": {
+    "id": "SOC-001",
+    "societyName": "Anmol Ratan Co-operative Housing Society Ltd.",
+    "buildingName": "Anmol Ratan Residency",
+    "address": "Plot 42, Sector 18, Palm Beach Road",
+    "city": "Navi Mumbai",
+    "state": "Maharashtra",
+    "pinCode": "400705",
+    "contactNumber": "+91 22 2789 4500",
+    "officialEmail": "office@anmolratan.example.com",
+    "logoUrl": null,
+    "financialYear": "2026-2027",
+    "currency": "INR",
+    "billingCycle": "MONTHLY",
+    "timezone": "Asia/Kolkata",
+    "updatedAt": "2026-12-13T17:01:34.016Z"
+  },
+  "buildingHistory": [
+    {
+      "id": "BH-001",
+      "summary": "Initial society profile created for FY 2026-2027 (Demo Data)",
+      "actor": "Rajesh Sharma (Super Admin)",
+      "timestamp": "2026-12-13T17:01:34.016Z"
+    }
+  ],
+  "wings": [
+    {
+      "id": "W-A",
+      "name": "Wing A - Emerald",
+      "code": "A",
+      "totalFloors": 4,
+      "status": "ACTIVE",
+      "createdAt": "2026-12-13T17:01:34.016Z"
+    },
+    {
+      "id": "W-B",
+      "name": "Wing B - Sapphire",
+      "code": "B",
+      "totalFloors": 4,
+      "status": "ACTIVE",
+      "createdAt": "2026-12-13T17:01:34.016Z"
+    }
+  ],
+  "floors": [
+    {
+      "id": "FL-A1",
+      "wingId": "W-A",
+      "floorNumber": 1,
+      "label": "1st Floor",
+      "status": "ACTIVE"
+    },
+    {
+      "id": "FL-A2",
+      "wingId": "W-A",
+      "floorNumber": 2,
+      "label": "2nd Floor",
+      "status": "ACTIVE"
+    },
+    {
+      "id": "FL-B1",
+      "wingId": "W-B",
+      "floorNumber": 1,
+      "label": "1st Floor",
+      "status": "ACTIVE"
+    },
+    {
+      "id": "FL-B2",
+      "wingId": "W-B",
+      "floorNumber": 2,
+      "label": "2nd Floor",
+      "status": "ACTIVE"
+    }
+  ],
+  "flats": [
+    {
+      "id": "F-A101",
+      "wingId": "W-A",
+      "floorId": "FL-A1",
+      "flatNumber": "A-101",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Vikram Patel",
+      "tenantName": null,
+      "authorizedOccupants": [
+        "Meera Patel"
+      ],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 1,
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Owner Vikram Patel assigned",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-A102",
+      "wingId": "W-A",
+      "floorId": "FL-A1",
+      "flatNumber": "A-102",
+      "bhkCategory": "3BHK",
+      "occupancyStatus": "TENANT_OCCUPIED",
+      "ownerName": "Sunita Deshmukh",
+      "tenantName": "Arjun Nair",
+      "authorizedOccupants": [
+        "Kavya Nair"
+      ],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 1,
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-05-10",
+          "event": "Tenant Arjun Nair moved in",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-B201",
+      "wingId": "W-B",
+      "floorId": "FL-B2",
+      "flatNumber": "B-201",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "VACANT",
+      "ownerName": "Ramesh Kulkarni",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 0,
+      "fourWheelerParking": 1,
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Flat registered under Ramesh Kulkarni",
+          "actor": "Super Admin"
+        }
+      ]
+    }
+  ],
+  "admins": [
+    {
+      "id": "ADM-001",
+      "name": "Sneha Joshi",
+      "email": "sneha.joshi@anmolratan.example.com",
+      "phone": "+91 98201 11223",
+      "designation": "Society Treasurer",
+      "permissions": [
+        "BILLING_MANAGE",
+        "PAYMENTS_VERIFY",
+        "REPORTS_VIEW"
+      ],
+      "status": "ACTIVE",
+      "createdAt": "2026-04-01T10:00:00Z",
+      "lastLoginAt": "2026-12-12T14:30:00Z"
+    },
+    {
+      "id": "ADM-002",
+      "name": "Manoj Verma",
+      "email": "manoj.verma@anmolratan.example.com",
+      "phone": "+91 98201 44556",
+      "designation": "Society Secretary",
+      "permissions": [
+        "RESIDENTS_MANAGE",
+        "NOTICES_SEND",
+        "REPORTS_VIEW"
+      ],
+      "status": "INACTIVE",
+      "createdAt": "2026-04-15T09:00:00Z",
+      "lastLoginAt": null
+    }
+  ],
+  "residents": [
+    {
+      "id": "RES-001",
+      "name": "Vikram Patel",
+      "email": "vikram.patel@example.com",
+      "phone": "+91 98111 22334",
+      "flatNumber": "A-101",
+      "wingCode": "A",
+      "relationship": "OWNER",
+      "status": "ACTIVE",
+      "createdAt": "2026-04-01T10:00:00Z"
+    },
+    {
+      "id": "RES-002",
+      "name": "Arjun Nair",
+      "email": "arjun.nair@example.com",
+      "phone": "+91 98222 33445",
+      "flatNumber": "A-102",
+      "wingCode": "A",
+      "relationship": "TENANT",
+      "status": "ACTIVE",
+      "createdAt": "2026-05-10T11:30:00Z"
+    }
+  ],
+  "maintenanceRules": [
+    {
+      "id": "MR-001",
+      "ruleName": "Standard Fixed Society Maintenance",
+      "chargeType": "FIXED",
+      "applicableBhk": "ALL",
+      "amountPaise": 150000,
+      "frequency": "MONTHLY",
+      "effectiveDate": "2026-04-01",
+      "applicableWings": "ALL",
+      "description": "Base common area maintenance, security, and lift upkeep.",
+      "status": "ACTIVE",
+      "createdAt": "2026-12-13T17:01:34.016Z"
+    },
+    {
+      "id": "MR-002",
+      "ruleName": "2BHK Sinking & Repair Fund",
+      "chargeType": "BHK_BASED",
+      "applicableBhk": "2BHK",
+      "amountPaise": 80000,
+      "frequency": "MONTHLY",
+      "effectiveDate": "2026-04-01",
+      "applicableWings": "ALL",
+      "description": "BHK-based maintenance component for 2BHK flats.",
+      "status": "ACTIVE",
+      "createdAt": "2026-12-13T17:01:34.016Z"
+    },
+    {
+      "id": "MR-003",
+      "ruleName": "Four-Wheeler Covered Parking",
+      "chargeType": "FOUR_WHEELER_PARKING",
+      "applicableBhk": "ALL",
+      "amountPaise": 50000,
+      "frequency": "MONTHLY",
+      "effectiveDate": "2026-04-01",
+      "applicableWings": "ALL",
+      "description": "Monthly charge per four-wheeler parking slot.",
+      "status": "ACTIVE",
+      "createdAt": "2026-12-13T17:01:34.016Z"
+    }
+  ],
+  "interestRules": [
+    {
+      "id": "IR-001",
+      "enabled": true,
+      "annualRateBps": 1200,
+      "calculationMethod": "SIMPLE",
+      "calculationFrequency": "DAILY",
+      "gracePeriodDays": 10,
+      "interestStartDate": "2026-04-01",
+      "eligibleBalancePaise": 10000,
+      "maxInterestCapPaise": 500000,
+      "roundingMethod": "NEAREST_RUPEE",
+      "effectiveDate": "2026-04-01",
+      "status": "ACTIVE",
+      "createdAt": "2026-12-13T17:01:34.016Z"
+    }
+  ],
+  "paymentConfigs": [
+    {
+      "id": "PC-001",
+      "version": 1,
+      "upiId": "anmolratan.chs@okaxis",
+      "qrCodeUrl": null,
+      "beneficiaryName": "Anmol Ratan CHS Ltd",
+      "paymentInstructions": "Include your Wing & Flat Number (e.g., A-101) in the UPI remarks.",
+      "accountHolder": "Anmol Ratan Co-operative Housing Society Ltd",
+      "bankName": "Axis Bank",
+      "accountNumberMasked": "XXXXXX4821",
+      "ifscCode": "UTIB0000123",
+      "branchName": "Vashi Sector 17, Navi Mumbai",
+      "effectiveDate": "2026-04-01",
+      "status": "ACTIVE",
+      "submittedBy": "Rajesh Sharma (Super Admin)",
+      "approvedBy": "Sneha Joshi (Treasurer)",
+      "approvedAt": "2026-04-01T09:00:00Z",
+      "createdAt": "2026-04-01T08:30:00Z"
+    }
+  ],
+  "financialAdjustments": [
+    {
+      "id": "FA-1001",
+      "paymentId": "PAY-2026-0891",
+      "flatLabel": "A-101",
+      "residentName": "Vikram Patel",
+      "originalAmountPaise": 280000,
+      "adjustmentAmountPaise": -30000,
+      "balanceBeforePaise": 280000,
+      "balanceAfterPaise": 250000,
+      "requestType": "CORRECTION",
+      "reason": "Duplicate parking fee billed for November 2026",
+      "status": "PENDING",
+      "requestedBy": "Sneha Joshi (Treasurer)",
+      "createdAt": "2026-12-10T11:20:00Z",
+      "reviewedBy": null,
+      "reviewedAt": null,
+      "reviewNote": null
+    },
+    {
+      "id": "FA-1002",
+      "paymentId": "PAY-2026-0844",
+      "flatLabel": "A-102",
+      "residentName": "Arjun Nair",
+      "originalAmountPaise": 320000,
+      "adjustmentAmountPaise": -320000,
+      "balanceBeforePaise": 0,
+      "balanceAfterPaise": 320000,
+      "requestType": "REVERSAL",
+      "reason": "Cheque #441209 bounced due to signature mismatch",
+      "status": "PENDING",
+      "requestedBy": "Sneha Joshi (Treasurer)",
+      "createdAt": "2026-12-11T16:05:00Z",
+      "reviewedBy": null,
+      "reviewedAt": null,
+      "reviewNote": null
+    }
+  ],
+  "auditLogs": [
+    {
+      "userId": "SA-001",
+      "actor": "Rajesh Sharma (Super Admin)",
+      "role": "SUPER_ADMIN",
+      "action": "LOGIN",
+      "module": "AUTH",
+      "relatedRecordId": "SA-001",
+      "previousValue": null,
+      "newValue": {
+        "email": "superadmin@anmolratan.local"
+      },
+      "reason": "Super Admin signed in",
+      "id": "LOG-0004",
+      "timestamp": "2026-12-13T17:06:16.486Z",
+      "referenceId": "REF-FD984520"
+    },
+    {
+      "userId": "SA-001",
+      "actor": "Rajesh Sharma (Super Admin)",
+      "role": "SUPER_ADMIN",
+      "action": "LOGOUT",
+      "module": "AUTH",
+      "relatedRecordId": "SA-001",
+      "previousValue": null,
+      "newValue": null,
+      "reason": "Super Admin signed out",
+      "id": "LOG-0003",
+      "timestamp": "2026-12-13T17:05:39.076Z",
+      "referenceId": "REF-C6A5D16E"
+    },
+    {
+      "userId": "SA-001",
+      "actor": "Rajesh Sharma (Super Admin)",
+      "role": "SUPER_ADMIN",
+      "action": "LOGIN",
+      "module": "AUTH",
+      "relatedRecordId": "SA-001",
+      "previousValue": null,
+      "newValue": {
+        "email": "superadmin@anmolratan.local"
+      },
+      "reason": "Super Admin signed in",
+      "id": "LOG-0002",
+      "timestamp": "2026-12-13T17:01:34.019Z",
+      "referenceId": "REF-95F3DBA4"
+    },
+    {
+      "id": "LOG-001",
+      "userId": "SA-001",
+      "actor": "Rajesh Sharma",
+      "role": "SUPER_ADMIN",
+      "action": "ACTIVATE_PAYMENT_CONFIG",
+      "module": "PAYMENT_CONFIGURATION",
+      "relatedRecordId": "PC-001",
+      "previousValue": null,
+      "newValue": {
+        "version": 1,
+        "upiId": "anmolratan.chs@okaxis"
+      },
+      "reason": "Initial official society payment configuration activated",
+      "timestamp": "2026-04-01T09:00:00Z",
+      "referenceId": "REF-20260401-01"
+    }
+  ],
+  "backupLogs": [
+    {
+      "id": "BKP-001",
+      "backupType": "SCHEDULED",
+      "destination": "Society Encrypted NAS (/backups/anmol-ratan)",
+      "sizeBytes": 14829056,
+      "checksum": "sha256:9f86d081884c7d659a2feaa0c55ad015",
+      "status": "SUCCESS",
+      "restoreTested": true,
+      "createdAt": "2026-12-13T02:00:00Z"
+    }
+  ],
+  "securitySettings": {
+    "mfaRequired": true,
+    "sessionTimeoutMinutes": 480,
+    "maxLoginAttempts": 5,
+    "ipAllowlistEnabled": false,
+    "backupSchedule": "DAILY_2AM",
+    "backupDestination": "Society Encrypted NAS (/backups/anmol-ratan)",
+    "retentionDays": 365
+  }
+}

@@ -1,13 +1,19 @@
 'use client';
 
 import { ReactNode, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { AdminPortalSidebar } from './AdminPortalSidebar';
 import { AdminPortalHeader } from './AdminPortalHeader';
 import { ADMIN_PROFILE } from '@/lib/admin/mockData';
 
 export function AdminPortalShell({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  if (pathname === '/admin/login') {
+    return <>{children}</>;
+  }
 
   function handleToggleSidebar() {
     if (typeof window !== 'undefined' && window.innerWidth < 1024) {

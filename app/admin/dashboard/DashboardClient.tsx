@@ -92,7 +92,7 @@ export function DashboardClient() {
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <Link
-            href="/admin/payment-verification"
+            href="/admin/payments"
             className="p-4 rounded-xl border border-amber-200 bg-amber-50/50 hover:bg-amber-50 transition-colors flex flex-col justify-between gap-3"
           >
             <div>
@@ -110,7 +110,7 @@ export function DashboardClient() {
           </Link>
 
           <Link
-            href="/admin/outstanding-dues"
+            href="/admin/billing"
             className="p-4 rounded-xl border border-red-200 bg-red-50/50 hover:bg-red-50 transition-colors flex flex-col justify-between gap-3"
           >
             <div>
@@ -128,7 +128,7 @@ export function DashboardClient() {
           </Link>
 
           <Link
-            href="/admin/discrepancy-requests"
+            href="/admin/requests-notices"
             className="p-4 rounded-xl border border-blue-200 bg-blue-50/50 hover:bg-blue-50 transition-colors flex flex-col justify-between gap-3"
           >
             <div>
@@ -153,8 +153,8 @@ export function DashboardClient() {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {[
             { label: 'Send Monthly Bills', href: '/admin/billing', icon: FileText },
-            { label: 'Verify a Payment', href: '/admin/payment-verification', icon: CheckCircle2 },
-            { label: 'Record Cash / Cheque', href: '/admin/offline-payments', icon: Banknote },
+            { label: 'Verify a Payment', href: '/admin/payments', icon: CheckCircle2 },
+            { label: 'Expenses & Reports', href: '/admin/expenses', icon: Banknote },
             { label: 'Find a Flat / Resident', href: '/admin/flats-residents', icon: Users },
           ].map((action) => {
             const Icon = action.icon;

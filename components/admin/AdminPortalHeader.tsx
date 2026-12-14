@@ -51,7 +51,7 @@ export function AdminPortalHeader({
 
       <div className="flex items-center gap-3">
         <Link
-          href="/admin/payment-verification"
+          href="/admin/payments"
           className="relative p-2 rounded-lg text-slate-600 hover:bg-slate-100"
           title="Payments Awaiting Verification"
         >
@@ -90,12 +90,12 @@ export function AdminPortalHeader({
                 Profile & Settings
               </Link>
               <Link
-                href="/"
+                href="/admin/login"
                 onClick={() => setDropdownOpen(false)}
                 className="flex items-center gap-2 px-3 py-2 text-xs text-slate-700 hover:bg-slate-50"
               >
                 <LogOut className="w-3.5 h-3.5" />
-                Switch Portal
+                Sign Out
               </Link>
             </div>
           )}

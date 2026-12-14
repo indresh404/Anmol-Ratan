@@ -25,7 +25,12 @@ export async function GET() {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
   const db = readDatabase();
-  return NextResponse.json({ society: db.society, history: db.buildingHistory });
+  return NextResponse.json({
+    society: db.society,
+    history: db.buildingHistory,
+    wings: db.wings,
+    flats: db.flats,
+  });
 }
 
 export async function PUT(req: Request) {

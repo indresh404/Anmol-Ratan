@@ -28,6 +28,7 @@ const flatSchema = z.object({
   tenantName: z.string().nullable().optional(),
   twoWheelerParking: z.number().int().min(0),
   fourWheelerParking: z.number().int().min(0),
+  monthlyMaintenanceRupees: z.number().min(0).optional(),
 });
 
 export async function GET() {
@@ -130,6 +131,8 @@ export async function POST(req: Request) {
         authorizedOccupants: [],
         twoWheelerParking: parsed.data.twoWheelerParking,
         fourWheelerParking: parsed.data.fourWheelerParking,
+        monthlyMaintenancePaise: Math.round((parsed.data.monthlyMaintenanceRupees ?? 2800) * 100),
+        yearlyPayments: Array(12).fill(false),
         status: 'ACTIVE' as const,
         history: [
           {
@@ -191,6 +194,28 @@ export async function PATCH(req: Request) {
       });
       writeDatabase(db);
       return NextResponse.json({ wing });
+    }
+
+    if (body.entity === 'flat_amount') {
+      const flat = db.flats.find((f) => f.id === body.id);
+      if (!flat) return NextResponse.json({ error: 'Flat not found' }, { status: 404 });
+      flat.monthlyMaintenancePaise = Math.round(Number(body.amountRupees) * 100);
+      writeDatabase(db);
+      return NextResponse.json({ flat });
+    }
+
+    if (body.entity === 'toggle_month_payment') {
+      const flat = db.flats.find((f) => f.id === body.id);
+      if (!flat) return NextResponse.json({ error: 'Flat not found' }, { status: 404 });
+      if (!flat.yearlyPayments || flat.yearlyPayments.length !== 12) {
+        flat.yearlyPayments = Array(12).fill(false);
+      }
+      const idx = Number(body.monthIndex);
+      if (idx >= 0 && idx < 12) {
+        flat.yearlyPayments[idx] = !flat.yearlyPayments[idx];
+      }
+      writeDatabase(db);
+      return NextResponse.json({ flat });
     }
 
     return NextResponse.json({ error: 'Unsupported PATCH action' }, { status: 400 });

@@ -3403,6 +3403,66 @@
       "userId": "SA-001",
       "actor": "Rajesh Sharma (Super Admin)",
       "role": "SUPER_ADMIN",
+      "action": "LOGOUT",
+      "module": "AUTH",
+      "relatedRecordId": "SA-001",
+      "previousValue": null,
+      "newValue": null,
+      "reason": "Super Admin signed out",
+      "id": "LOG-0011",
+      "timestamp": "2026-12-14T09:41:10.375Z",
+      "referenceId": "REF-6BE010A5"
+    },
+    {
+      "userId": "SA-001",
+      "actor": "Rajesh Sharma (Super Admin)",
+      "role": "SUPER_ADMIN",
+      "action": "LOGIN",
+      "module": "AUTH",
+      "relatedRecordId": "SA-001",
+      "previousValue": null,
+      "newValue": {
+        "email": "superadmin@anmolratan.local"
+      },
+      "reason": "Super Admin signed in",
+      "id": "LOG-0010",
+      "timestamp": "2026-12-14T09:40:38.704Z",
+      "referenceId": "REF-66A59CBC"
+    },
+    {
+      "userId": "SA-001",
+      "actor": "Rajesh Sharma (Super Admin)",
+      "role": "SUPER_ADMIN",
+      "action": "LOGOUT",
+      "module": "AUTH",
+      "relatedRecordId": "SA-001",
+      "previousValue": null,
+      "newValue": null,
+      "reason": "Super Admin signed out",
+      "id": "LOG-0006",
+      "timestamp": "2026-12-13T17:53:21.582Z",
+      "referenceId": "REF-70D85046"
+    },
+    {
+      "userId": "SA-001",
+      "actor": "Rajesh Sharma (Super Admin)",
+      "role": "SUPER_ADMIN",
+      "action": "LOGIN",
+      "module": "AUTH",
+      "relatedRecordId": "SA-001",
+      "previousValue": null,
+      "newValue": {
+        "email": "superadmin@anmolratan.local"
+      },
+      "reason": "Super Admin signed in",
+      "id": "LOG-0005",
+      "timestamp": "2026-12-13T17:52:13.601Z",
+      "referenceId": "REF-E495DB09"
+    },
+    {
+      "userId": "SA-001",
+      "actor": "Rajesh Sharma (Super Admin)",
+      "role": "SUPER_ADMIN",
       "action": "LOGIN",
       "module": "AUTH",
       "relatedRecordId": "SA-001",

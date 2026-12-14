@@ -20,16 +20,12 @@ import {
 } from 'lucide-react';
 
 export const NAV_ITEMS = [
-  { label: 'Dashboard', href: '/super-admin/dashboard', icon: LayoutDashboard },
-  { label: 'Building Setup', href: '/super-admin/building-setup', icon: Building2 },
-  { label: 'Flat Management', href: '/super-admin/flat-management', icon: Home },
-  { label: 'Account Management', href: '/super-admin/account-management', icon: Users },
-  { label: 'Maintenance Rules', href: '/super-admin/maintenance-rules', icon: FileSpreadsheet },
-  { label: 'Interest Settings', href: '/super-admin/interest-settings', icon: Percent },
-  { label: 'Payment Configuration', href: '/super-admin/payment-configuration', icon: CreditCard },
-  { label: 'Financial Controls', href: '/super-admin/financial-controls', icon: ShieldAlert },
-  { label: 'Audit Logs', href: '/super-admin/audit-logs', icon: ScrollText },
-  { label: 'System Settings', href: '/super-admin/system-settings', icon: Settings },
+  { label: 'Overview Dashboard', href: '/super-admin/dashboard', icon: LayoutDashboard },
+  { label: 'Society Members & Fees', href: '/super-admin/building-setup', icon: Building2 },
+  { label: 'Rooms, Wings & Exports', href: '/super-admin/flat-management', icon: Home },
+  { label: 'Maintenance & Late Penalty', href: '/super-admin/maintenance-rules', icon: FileSpreadsheet },
+  { label: 'Yearly Payment Status', href: '/super-admin/financial-controls', icon: ShieldAlert },
+  { label: 'Security & Backups', href: '/super-admin/system-settings', icon: Settings },
 ];
 
 interface AdminSidebarProps {

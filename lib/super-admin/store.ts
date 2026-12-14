@@ -35,62 +35,52 @@ function createSeedDatabase(): SuperAdminDatabase {
       },
     ],
     wings: [
-      { id: 'W-A', name: 'Wing A - Emerald', code: 'A', totalFloors: 4, status: 'ACTIVE', createdAt: now },
-      { id: 'W-B', name: 'Wing B - Sapphire', code: 'B', totalFloors: 4, status: 'ACTIVE', createdAt: now },
+      { id: 'W-A', name: 'Wing A - Emerald', code: 'A', totalFloors: 7, status: 'ACTIVE', createdAt: now },
+      { id: 'W-B', name: 'Wing B - Sapphire', code: 'B', totalFloors: 7, status: 'ACTIVE', createdAt: now },
+      { id: 'W-C', name: 'Wing C - Ruby', code: 'C', totalFloors: 7, status: 'ACTIVE', createdAt: now },
     ],
-    floors: [
-      { id: 'FL-A1', wingId: 'W-A', floorNumber: 1, label: '1st Floor', status: 'ACTIVE' },
-      { id: 'FL-A2', wingId: 'W-A', floorNumber: 2, label: '2nd Floor', status: 'ACTIVE' },
-      { id: 'FL-B1', wingId: 'W-B', floorNumber: 1, label: '1st Floor', status: 'ACTIVE' },
-      { id: 'FL-B2', wingId: 'W-B', floorNumber: 2, label: '2nd Floor', status: 'ACTIVE' },
-    ],
-    flats: [
-      {
-        id: 'F-A101',
-        wingId: 'W-A',
-        floorId: 'FL-A1',
-        flatNumber: 'A-101',
-        bhkCategory: '2BHK',
-        occupancyStatus: 'OWNER_OCCUPIED',
-        ownerName: 'Vikram Patel',
-        tenantName: null,
-        authorizedOccupants: ['Meera Patel'],
-        twoWheelerParking: 1,
-        fourWheelerParking: 1,
-        status: 'ACTIVE',
-        history: [{ date: '2026-04-01', event: 'Owner Vikram Patel assigned', actor: 'Super Admin' }],
-      },
-      {
-        id: 'F-A102',
-        wingId: 'W-A',
-        floorId: 'FL-A1',
-        flatNumber: 'A-102',
-        bhkCategory: '3BHK',
-        occupancyStatus: 'TENANT_OCCUPIED',
-        ownerName: 'Sunita Deshmukh',
-        tenantName: 'Arjun Nair',
-        authorizedOccupants: ['Kavya Nair'],
-        twoWheelerParking: 1,
-        fourWheelerParking: 1,
-        status: 'ACTIVE',
-        history: [{ date: '2026-05-10', event: 'Tenant Arjun Nair moved in', actor: 'Super Admin' }],
-      },
-      {
-        id: 'F-B201',
-        wingId: 'W-B',
-        floorId: 'FL-B2',
-        flatNumber: 'B-201',
-        bhkCategory: '2BHK',
-        occupancyStatus: 'VACANT',
-        ownerName: 'Ramesh Kulkarni',
-        tenantName: null,
-        authorizedOccupants: [],
-        twoWheelerParking: 0,
-        fourWheelerParking: 1,
-        status: 'ACTIVE',
-        history: [{ date: '2026-04-01', event: 'Flat registered under Ramesh Kulkarni', actor: 'Super Admin' }],
-      },
-    ],
+    floors: ['A', 'B', 'C'].flatMap((code) =>
+      [1, 2, 3, 4, 5, 6, 7].map((num) => ({
+        id: `FL-${code}${num}`,
+        wingId: `W-${code}`,
+        floorNumber: num,
+        label: `${num}${num === 1 ? 'st' : num === 2 ? 'nd' : num === 3 ? 'rd' : 'th'} Floor`,
+        status: 'ACTIVE' as const,
+      }))
+    ),
+    flats: ['A', 'B', 'C'].flatMap((code) =>
+      [1, 2, 3, 4, 5, 6, 7].flatMap((floorNum) =>
+        [1, 2, 3, 4].map((roomIdx) => {
+          const flatNumber = `${code}-${floorNum}0${roomIdx}`;
+          const bhkList = ['1BHK', '2BHK', '3BHK', '2BHK'] as const;
+          const bhkCategory = bhkList[roomIdx - 1];
+          const isTenant = roomIdx === 2;
+          const isVacant = roomIdx === 4 && floorNum > 5;
+          const occupancyStatus = isVacant
+            ? ('VACANT' as const)
+            : isTenant
+              ? ('TENANT_OCCUPIED' as const)
+              : ('OWNER_OCCUPIED' as const);
+          return {
+            id: `F-${code}${floorNum}0${roomIdx}`,
+            wingId: `W-${code}`,
+            floorId: `FL-${code}${floorNum}`,
+            flatNumber,
+            bhkCategory,
+            occupancyStatus,
+            ownerName: isVacant ? null : `Member ${flatNumber}`,
+            tenantName: isTenant ? `Tenant ${flatNumber}` : null,
+            authorizedOccupants: [],
+            twoWheelerParking: 1,
+            fourWheelerParking: bhkCategory === '3BHK' ? 1 : 0,
+            monthlyMaintenancePaise: bhkCategory === '1BHK' ? 200000 : bhkCategory === '2BHK' ? 280000 : 350000,
+            yearlyPayments: Array.from({ length: 12 }, (_, m) => m < 6),
+            status: 'ACTIVE' as const,
+            history: [{ date: '2026-04-01', event: `Registered ${flatNumber}`, actor: 'Super Admin' }],
+          };
+        })
+      )
+    ),
     admins: [
       {
         id: 'ADM-001',

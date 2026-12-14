@@ -14,14 +14,14 @@
     "currency": "INR",
     "billingCycle": "MONTHLY",
     "timezone": "Asia/Kolkata",
-    "updatedAt": "2026-12-13T17:01:34.016Z"
+    "updatedAt": "2026-12-14T07:43:00.840Z"
   },
   "buildingHistory": [
     {
       "id": "BH-001",
       "summary": "Initial society profile created for FY 2026-2027 (Demo Data)",
       "actor": "Rajesh Sharma (Super Admin)",
-      "timestamp": "2026-12-13T17:01:34.016Z"
+      "timestamp": "2026-12-14T07:43:00.840Z"
     }
   ],
   "wings": [
@@ -29,17 +29,25 @@
       "id": "W-A",
       "name": "Wing A - Emerald",
       "code": "A",
-      "totalFloors": 4,
+      "totalFloors": 7,
       "status": "ACTIVE",
-      "createdAt": "2026-12-13T17:01:34.016Z"
+      "createdAt": "2026-12-14T07:43:00.840Z"
     },
     {
       "id": "W-B",
       "name": "Wing B - Sapphire",
       "code": "B",
-      "totalFloors": 4,
+      "totalFloors": 7,
       "status": "ACTIVE",
-      "createdAt": "2026-12-13T17:01:34.016Z"
+      "createdAt": "2026-12-14T07:43:00.840Z"
+    },
+    {
+      "id": "W-C",
+      "name": "Wing C - Ruby",
+      "code": "C",
+      "totalFloors": 7,
+      "status": "ACTIVE",
+      "createdAt": "2026-12-14T07:43:00.840Z"
     }
   ],
   "floors": [
@@ -58,6 +66,41 @@
       "status": "ACTIVE"
     },
     {
+      "id": "FL-A3",
+      "wingId": "W-A",
+      "floorNumber": 3,
+      "label": "3rd Floor",
+      "status": "ACTIVE"
+    },
+    {
+      "id": "FL-A4",
+      "wingId": "W-A",
+      "floorNumber": 4,
+      "label": "4th Floor",
+      "status": "ACTIVE"
+    },
+    {
+      "id": "FL-A5",
+      "wingId": "W-A",
+      "floorNumber": 5,
+      "label": "5th Floor",
+      "status": "ACTIVE"
+    },
+    {
+      "id": "FL-A6",
+      "wingId": "W-A",
+      "floorNumber": 6,
+      "label": "6th Floor",
+      "status": "ACTIVE"
+    },
+    {
+      "id": "FL-A7",
+      "wingId": "W-A",
+      "floorNumber": 7,
+      "label": "7th Floor",
+      "status": "ACTIVE"
+    },
+    {
       "id": "FL-B1",
       "wingId": "W-B",
       "floorNumber": 1,
@@ -70,6 +113,90 @@
       "floorNumber": 2,
       "label": "2nd Floor",
       "status": "ACTIVE"
+    },
+    {
+      "id": "FL-B3",
+      "wingId": "W-B",
+      "floorNumber": 3,
+      "label": "3rd Floor",
+      "status": "ACTIVE"
+    },
+    {
+      "id": "FL-B4",
+      "wingId": "W-B",
+      "floorNumber": 4,
+      "label": "4th Floor",
+      "status": "ACTIVE"
+    },
+    {
+      "id": "FL-B5",
+      "wingId": "W-B",
+      "floorNumber": 5,
+      "label": "5th Floor",
+      "status": "ACTIVE"
+    },
+    {
+      "id": "FL-B6",
+      "wingId": "W-B",
+      "floorNumber": 6,
+      "label": "6th Floor",
+      "status": "ACTIVE"
+    },
+    {
+      "id": "FL-B7",
+      "wingId": "W-B",
+      "floorNumber": 7,
+      "label": "7th Floor",
+      "status": "ACTIVE"
+    },
+    {
+      "id": "FL-C1",
+      "wingId": "W-C",
+      "floorNumber": 1,
+      "label": "1st Floor",
+      "status": "ACTIVE"
+    },
+    {
+      "id": "FL-C2",
+      "wingId": "W-C",
+      "floorNumber": 2,
+      "label": "2nd Floor",
+      "status": "ACTIVE"
+    },
+    {
+      "id": "FL-C3",
+      "wingId": "W-C",
+      "floorNumber": 3,
+      "label": "3rd Floor",
+      "status": "ACTIVE"
+    },
+    {
+      "id": "FL-C4",
+      "wingId": "W-C",
+      "floorNumber": 4,
+      "label": "4th Floor",
+      "status": "ACTIVE"
+    },
+    {
+      "id": "FL-C5",
+      "wingId": "W-C",
+      "floorNumber": 5,
+      "label": "5th Floor",
+      "status": "ACTIVE"
+    },
+    {
+      "id": "FL-C6",
+      "wingId": "W-C",
+      "floorNumber": 6,
+      "label": "6th Floor",
+      "status": "ACTIVE"
+    },
+    {
+      "id": "FL-C7",
+      "wingId": "W-C",
+      "floorNumber": 7,
+      "label": "7th Floor",
+      "status": "ACTIVE"
     }
   ],
   "flats": [
@@ -78,20 +205,33 @@
       "wingId": "W-A",
       "floorId": "FL-A1",
       "flatNumber": "A-101",
-      "bhkCategory": "2BHK",
+      "bhkCategory": "1BHK",
       "occupancyStatus": "OWNER_OCCUPIED",
-      "ownerName": "Vikram Patel",
+      "ownerName": "Member A-101",
       "tenantName": null,
-      "authorizedOccupants": [
-        "Meera Patel"
-      ],
+      "authorizedOccupants": [],
       "twoWheelerParking": 1,
-      "fourWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 200000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
       "status": "ACTIVE",
       "history": [
         {
           "date": "2026-04-01",
-          "event": "Owner Vikram Patel assigned",
+          "event": "Registered A-101",
           "actor": "Super Admin"
         }
       ]
@@ -101,20 +241,1113 @@
       "wingId": "W-A",
       "floorId": "FL-A1",
       "flatNumber": "A-102",
-      "bhkCategory": "3BHK",
+      "bhkCategory": "2BHK",
       "occupancyStatus": "TENANT_OCCUPIED",
-      "ownerName": "Sunita Deshmukh",
-      "tenantName": "Arjun Nair",
-      "authorizedOccupants": [
-        "Kavya Nair"
-      ],
+      "ownerName": "Member A-102",
+      "tenantName": "Tenant A-102",
+      "authorizedOccupants": [],
       "twoWheelerParking": 1,
-      "fourWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
       "status": "ACTIVE",
       "history": [
         {
-          "date": "2026-05-10",
-          "event": "Tenant Arjun Nair moved in",
+          "date": "2026-04-01",
+          "event": "Registered A-102",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-A103",
+      "wingId": "W-A",
+      "floorId": "FL-A1",
+      "flatNumber": "A-103",
+      "bhkCategory": "3BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member A-103",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 1,
+      "monthlyMaintenancePaise": 350000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered A-103",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-A104",
+      "wingId": "W-A",
+      "floorId": "FL-A1",
+      "flatNumber": "A-104",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member A-104",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered A-104",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-A201",
+      "wingId": "W-A",
+      "floorId": "FL-A2",
+      "flatNumber": "A-201",
+      "bhkCategory": "1BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member A-201",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 200000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered A-201",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-A202",
+      "wingId": "W-A",
+      "floorId": "FL-A2",
+      "flatNumber": "A-202",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "TENANT_OCCUPIED",
+      "ownerName": "Member A-202",
+      "tenantName": "Tenant A-202",
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered A-202",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-A203",
+      "wingId": "W-A",
+      "floorId": "FL-A2",
+      "flatNumber": "A-203",
+      "bhkCategory": "3BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member A-203",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 1,
+      "monthlyMaintenancePaise": 350000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered A-203",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-A204",
+      "wingId": "W-A",
+      "floorId": "FL-A2",
+      "flatNumber": "A-204",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member A-204",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered A-204",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-A301",
+      "wingId": "W-A",
+      "floorId": "FL-A3",
+      "flatNumber": "A-301",
+      "bhkCategory": "1BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member A-301",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 200000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered A-301",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-A302",
+      "wingId": "W-A",
+      "floorId": "FL-A3",
+      "flatNumber": "A-302",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "TENANT_OCCUPIED",
+      "ownerName": "Member A-302",
+      "tenantName": "Tenant A-302",
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered A-302",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-A303",
+      "wingId": "W-A",
+      "floorId": "FL-A3",
+      "flatNumber": "A-303",
+      "bhkCategory": "3BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member A-303",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 1,
+      "monthlyMaintenancePaise": 350000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered A-303",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-A304",
+      "wingId": "W-A",
+      "floorId": "FL-A3",
+      "flatNumber": "A-304",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member A-304",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered A-304",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-A401",
+      "wingId": "W-A",
+      "floorId": "FL-A4",
+      "flatNumber": "A-401",
+      "bhkCategory": "1BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member A-401",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 200000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered A-401",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-A402",
+      "wingId": "W-A",
+      "floorId": "FL-A4",
+      "flatNumber": "A-402",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "TENANT_OCCUPIED",
+      "ownerName": "Member A-402",
+      "tenantName": "Tenant A-402",
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered A-402",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-A403",
+      "wingId": "W-A",
+      "floorId": "FL-A4",
+      "flatNumber": "A-403",
+      "bhkCategory": "3BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member A-403",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 1,
+      "monthlyMaintenancePaise": 350000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered A-403",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-A404",
+      "wingId": "W-A",
+      "floorId": "FL-A4",
+      "flatNumber": "A-404",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member A-404",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered A-404",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-A501",
+      "wingId": "W-A",
+      "floorId": "FL-A5",
+      "flatNumber": "A-501",
+      "bhkCategory": "1BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member A-501",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 200000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered A-501",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-A502",
+      "wingId": "W-A",
+      "floorId": "FL-A5",
+      "flatNumber": "A-502",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "TENANT_OCCUPIED",
+      "ownerName": "Member A-502",
+      "tenantName": "Tenant A-502",
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered A-502",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-A503",
+      "wingId": "W-A",
+      "floorId": "FL-A5",
+      "flatNumber": "A-503",
+      "bhkCategory": "3BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member A-503",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 1,
+      "monthlyMaintenancePaise": 350000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered A-503",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-A504",
+      "wingId": "W-A",
+      "floorId": "FL-A5",
+      "flatNumber": "A-504",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member A-504",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered A-504",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-A601",
+      "wingId": "W-A",
+      "floorId": "FL-A6",
+      "flatNumber": "A-601",
+      "bhkCategory": "1BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member A-601",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 200000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered A-601",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-A602",
+      "wingId": "W-A",
+      "floorId": "FL-A6",
+      "flatNumber": "A-602",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "TENANT_OCCUPIED",
+      "ownerName": "Member A-602",
+      "tenantName": "Tenant A-602",
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered A-602",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-A603",
+      "wingId": "W-A",
+      "floorId": "FL-A6",
+      "flatNumber": "A-603",
+      "bhkCategory": "3BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member A-603",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 1,
+      "monthlyMaintenancePaise": 350000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered A-603",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-A604",
+      "wingId": "W-A",
+      "floorId": "FL-A6",
+      "flatNumber": "A-604",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "VACANT",
+      "ownerName": null,
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered A-604",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-A701",
+      "wingId": "W-A",
+      "floorId": "FL-A7",
+      "flatNumber": "A-701",
+      "bhkCategory": "1BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member A-701",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 200000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered A-701",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-A702",
+      "wingId": "W-A",
+      "floorId": "FL-A7",
+      "flatNumber": "A-702",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "TENANT_OCCUPIED",
+      "ownerName": "Member A-702",
+      "tenantName": "Tenant A-702",
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered A-702",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-A703",
+      "wingId": "W-A",
+      "floorId": "FL-A7",
+      "flatNumber": "A-703",
+      "bhkCategory": "3BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member A-703",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 1,
+      "monthlyMaintenancePaise": 350000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered A-703",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-A704",
+      "wingId": "W-A",
+      "floorId": "FL-A7",
+      "flatNumber": "A-704",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "VACANT",
+      "ownerName": null,
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered A-704",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-B101",
+      "wingId": "W-B",
+      "floorId": "FL-B1",
+      "flatNumber": "B-101",
+      "bhkCategory": "1BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member B-101",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 200000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered B-101",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-B102",
+      "wingId": "W-B",
+      "floorId": "FL-B1",
+      "flatNumber": "B-102",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "TENANT_OCCUPIED",
+      "ownerName": "Member B-102",
+      "tenantName": "Tenant B-102",
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered B-102",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-B103",
+      "wingId": "W-B",
+      "floorId": "FL-B1",
+      "flatNumber": "B-103",
+      "bhkCategory": "3BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member B-103",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 1,
+      "monthlyMaintenancePaise": 350000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered B-103",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-B104",
+      "wingId": "W-B",
+      "floorId": "FL-B1",
+      "flatNumber": "B-104",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member B-104",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered B-104",
           "actor": "Super Admin"
         }
       ]
@@ -124,18 +1357,1869 @@
       "wingId": "W-B",
       "floorId": "FL-B2",
       "flatNumber": "B-201",
-      "bhkCategory": "2BHK",
-      "occupancyStatus": "VACANT",
-      "ownerName": "Ramesh Kulkarni",
+      "bhkCategory": "1BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member B-201",
       "tenantName": null,
       "authorizedOccupants": [],
-      "twoWheelerParking": 0,
-      "fourWheelerParking": 1,
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 200000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
       "status": "ACTIVE",
       "history": [
         {
           "date": "2026-04-01",
-          "event": "Flat registered under Ramesh Kulkarni",
+          "event": "Registered B-201",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-B202",
+      "wingId": "W-B",
+      "floorId": "FL-B2",
+      "flatNumber": "B-202",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "TENANT_OCCUPIED",
+      "ownerName": "Member B-202",
+      "tenantName": "Tenant B-202",
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered B-202",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-B203",
+      "wingId": "W-B",
+      "floorId": "FL-B2",
+      "flatNumber": "B-203",
+      "bhkCategory": "3BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member B-203",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 1,
+      "monthlyMaintenancePaise": 350000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered B-203",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-B204",
+      "wingId": "W-B",
+      "floorId": "FL-B2",
+      "flatNumber": "B-204",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member B-204",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered B-204",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-B301",
+      "wingId": "W-B",
+      "floorId": "FL-B3",
+      "flatNumber": "B-301",
+      "bhkCategory": "1BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member B-301",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 200000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered B-301",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-B302",
+      "wingId": "W-B",
+      "floorId": "FL-B3",
+      "flatNumber": "B-302",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "TENANT_OCCUPIED",
+      "ownerName": "Member B-302",
+      "tenantName": "Tenant B-302",
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered B-302",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-B303",
+      "wingId": "W-B",
+      "floorId": "FL-B3",
+      "flatNumber": "B-303",
+      "bhkCategory": "3BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member B-303",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 1,
+      "monthlyMaintenancePaise": 350000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered B-303",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-B304",
+      "wingId": "W-B",
+      "floorId": "FL-B3",
+      "flatNumber": "B-304",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member B-304",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered B-304",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-B401",
+      "wingId": "W-B",
+      "floorId": "FL-B4",
+      "flatNumber": "B-401",
+      "bhkCategory": "1BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member B-401",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 200000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered B-401",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-B402",
+      "wingId": "W-B",
+      "floorId": "FL-B4",
+      "flatNumber": "B-402",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "TENANT_OCCUPIED",
+      "ownerName": "Member B-402",
+      "tenantName": "Tenant B-402",
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered B-402",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-B403",
+      "wingId": "W-B",
+      "floorId": "FL-B4",
+      "flatNumber": "B-403",
+      "bhkCategory": "3BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member B-403",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 1,
+      "monthlyMaintenancePaise": 350000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered B-403",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-B404",
+      "wingId": "W-B",
+      "floorId": "FL-B4",
+      "flatNumber": "B-404",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member B-404",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered B-404",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-B501",
+      "wingId": "W-B",
+      "floorId": "FL-B5",
+      "flatNumber": "B-501",
+      "bhkCategory": "1BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member B-501",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 200000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered B-501",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-B502",
+      "wingId": "W-B",
+      "floorId": "FL-B5",
+      "flatNumber": "B-502",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "TENANT_OCCUPIED",
+      "ownerName": "Member B-502",
+      "tenantName": "Tenant B-502",
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered B-502",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-B503",
+      "wingId": "W-B",
+      "floorId": "FL-B5",
+      "flatNumber": "B-503",
+      "bhkCategory": "3BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member B-503",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 1,
+      "monthlyMaintenancePaise": 350000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered B-503",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-B504",
+      "wingId": "W-B",
+      "floorId": "FL-B5",
+      "flatNumber": "B-504",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member B-504",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered B-504",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-B601",
+      "wingId": "W-B",
+      "floorId": "FL-B6",
+      "flatNumber": "B-601",
+      "bhkCategory": "1BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member B-601",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 200000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered B-601",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-B602",
+      "wingId": "W-B",
+      "floorId": "FL-B6",
+      "flatNumber": "B-602",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "TENANT_OCCUPIED",
+      "ownerName": "Member B-602",
+      "tenantName": "Tenant B-602",
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered B-602",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-B603",
+      "wingId": "W-B",
+      "floorId": "FL-B6",
+      "flatNumber": "B-603",
+      "bhkCategory": "3BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member B-603",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 1,
+      "monthlyMaintenancePaise": 350000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered B-603",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-B604",
+      "wingId": "W-B",
+      "floorId": "FL-B6",
+      "flatNumber": "B-604",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "VACANT",
+      "ownerName": null,
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered B-604",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-B701",
+      "wingId": "W-B",
+      "floorId": "FL-B7",
+      "flatNumber": "B-701",
+      "bhkCategory": "1BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member B-701",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 200000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered B-701",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-B702",
+      "wingId": "W-B",
+      "floorId": "FL-B7",
+      "flatNumber": "B-702",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "TENANT_OCCUPIED",
+      "ownerName": "Member B-702",
+      "tenantName": "Tenant B-702",
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered B-702",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-B703",
+      "wingId": "W-B",
+      "floorId": "FL-B7",
+      "flatNumber": "B-703",
+      "bhkCategory": "3BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member B-703",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 1,
+      "monthlyMaintenancePaise": 350000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered B-703",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-B704",
+      "wingId": "W-B",
+      "floorId": "FL-B7",
+      "flatNumber": "B-704",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "VACANT",
+      "ownerName": null,
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered B-704",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-C101",
+      "wingId": "W-C",
+      "floorId": "FL-C1",
+      "flatNumber": "C-101",
+      "bhkCategory": "1BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member C-101",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 200000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered C-101",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-C102",
+      "wingId": "W-C",
+      "floorId": "FL-C1",
+      "flatNumber": "C-102",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "TENANT_OCCUPIED",
+      "ownerName": "Member C-102",
+      "tenantName": "Tenant C-102",
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered C-102",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-C103",
+      "wingId": "W-C",
+      "floorId": "FL-C1",
+      "flatNumber": "C-103",
+      "bhkCategory": "3BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member C-103",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 1,
+      "monthlyMaintenancePaise": 350000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered C-103",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-C104",
+      "wingId": "W-C",
+      "floorId": "FL-C1",
+      "flatNumber": "C-104",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member C-104",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered C-104",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-C201",
+      "wingId": "W-C",
+      "floorId": "FL-C2",
+      "flatNumber": "C-201",
+      "bhkCategory": "1BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member C-201",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 200000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered C-201",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-C202",
+      "wingId": "W-C",
+      "floorId": "FL-C2",
+      "flatNumber": "C-202",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "TENANT_OCCUPIED",
+      "ownerName": "Member C-202",
+      "tenantName": "Tenant C-202",
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered C-202",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-C203",
+      "wingId": "W-C",
+      "floorId": "FL-C2",
+      "flatNumber": "C-203",
+      "bhkCategory": "3BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member C-203",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 1,
+      "monthlyMaintenancePaise": 350000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered C-203",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-C204",
+      "wingId": "W-C",
+      "floorId": "FL-C2",
+      "flatNumber": "C-204",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member C-204",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered C-204",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-C301",
+      "wingId": "W-C",
+      "floorId": "FL-C3",
+      "flatNumber": "C-301",
+      "bhkCategory": "1BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member C-301",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 200000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered C-301",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-C302",
+      "wingId": "W-C",
+      "floorId": "FL-C3",
+      "flatNumber": "C-302",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "TENANT_OCCUPIED",
+      "ownerName": "Member C-302",
+      "tenantName": "Tenant C-302",
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered C-302",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-C303",
+      "wingId": "W-C",
+      "floorId": "FL-C3",
+      "flatNumber": "C-303",
+      "bhkCategory": "3BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member C-303",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 1,
+      "monthlyMaintenancePaise": 350000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered C-303",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-C304",
+      "wingId": "W-C",
+      "floorId": "FL-C3",
+      "flatNumber": "C-304",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member C-304",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered C-304",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-C401",
+      "wingId": "W-C",
+      "floorId": "FL-C4",
+      "flatNumber": "C-401",
+      "bhkCategory": "1BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member C-401",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 200000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered C-401",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-C402",
+      "wingId": "W-C",
+      "floorId": "FL-C4",
+      "flatNumber": "C-402",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "TENANT_OCCUPIED",
+      "ownerName": "Member C-402",
+      "tenantName": "Tenant C-402",
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered C-402",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-C403",
+      "wingId": "W-C",
+      "floorId": "FL-C4",
+      "flatNumber": "C-403",
+      "bhkCategory": "3BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member C-403",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 1,
+      "monthlyMaintenancePaise": 350000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered C-403",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-C404",
+      "wingId": "W-C",
+      "floorId": "FL-C4",
+      "flatNumber": "C-404",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member C-404",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered C-404",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-C501",
+      "wingId": "W-C",
+      "floorId": "FL-C5",
+      "flatNumber": "C-501",
+      "bhkCategory": "1BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member C-501",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 200000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered C-501",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-C502",
+      "wingId": "W-C",
+      "floorId": "FL-C5",
+      "flatNumber": "C-502",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "TENANT_OCCUPIED",
+      "ownerName": "Member C-502",
+      "tenantName": "Tenant C-502",
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered C-502",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-C503",
+      "wingId": "W-C",
+      "floorId": "FL-C5",
+      "flatNumber": "C-503",
+      "bhkCategory": "3BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member C-503",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 1,
+      "monthlyMaintenancePaise": 350000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered C-503",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-C504",
+      "wingId": "W-C",
+      "floorId": "FL-C5",
+      "flatNumber": "C-504",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member C-504",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered C-504",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-C601",
+      "wingId": "W-C",
+      "floorId": "FL-C6",
+      "flatNumber": "C-601",
+      "bhkCategory": "1BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member C-601",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 200000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered C-601",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-C602",
+      "wingId": "W-C",
+      "floorId": "FL-C6",
+      "flatNumber": "C-602",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "TENANT_OCCUPIED",
+      "ownerName": "Member C-602",
+      "tenantName": "Tenant C-602",
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered C-602",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-C603",
+      "wingId": "W-C",
+      "floorId": "FL-C6",
+      "flatNumber": "C-603",
+      "bhkCategory": "3BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member C-603",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 1,
+      "monthlyMaintenancePaise": 350000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered C-603",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-C604",
+      "wingId": "W-C",
+      "floorId": "FL-C6",
+      "flatNumber": "C-604",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "VACANT",
+      "ownerName": null,
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered C-604",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-C701",
+      "wingId": "W-C",
+      "floorId": "FL-C7",
+      "flatNumber": "C-701",
+      "bhkCategory": "1BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member C-701",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 200000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered C-701",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-C702",
+      "wingId": "W-C",
+      "floorId": "FL-C7",
+      "flatNumber": "C-702",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "TENANT_OCCUPIED",
+      "ownerName": "Member C-702",
+      "tenantName": "Tenant C-702",
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered C-702",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-C703",
+      "wingId": "W-C",
+      "floorId": "FL-C7",
+      "flatNumber": "C-703",
+      "bhkCategory": "3BHK",
+      "occupancyStatus": "OWNER_OCCUPIED",
+      "ownerName": "Member C-703",
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 1,
+      "monthlyMaintenancePaise": 350000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered C-703",
+          "actor": "Super Admin"
+        }
+      ]
+    },
+    {
+      "id": "F-C704",
+      "wingId": "W-C",
+      "floorId": "FL-C7",
+      "flatNumber": "C-704",
+      "bhkCategory": "2BHK",
+      "occupancyStatus": "VACANT",
+      "ownerName": null,
+      "tenantName": null,
+      "authorizedOccupants": [],
+      "twoWheelerParking": 1,
+      "fourWheelerParking": 0,
+      "monthlyMaintenancePaise": 280000,
+      "yearlyPayments": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "status": "ACTIVE",
+      "history": [
+        {
+          "date": "2026-04-01",
+          "event": "Registered C-704",
           "actor": "Super Admin"
         }
       ]
@@ -209,7 +3293,7 @@
       "applicableWings": "ALL",
       "description": "Base common area maintenance, security, and lift upkeep.",
       "status": "ACTIVE",
-      "createdAt": "2026-12-13T17:01:34.016Z"
+      "createdAt": "2026-12-14T07:43:00.840Z"
     },
     {
       "id": "MR-002",
@@ -222,7 +3306,7 @@
       "applicableWings": "ALL",
       "description": "BHK-based maintenance component for 2BHK flats.",
       "status": "ACTIVE",
-      "createdAt": "2026-12-13T17:01:34.016Z"
+      "createdAt": "2026-12-14T07:43:00.840Z"
     },
     {
       "id": "MR-003",
@@ -235,7 +3319,7 @@
       "applicableWings": "ALL",
       "description": "Monthly charge per four-wheeler parking slot.",
       "status": "ACTIVE",
-      "createdAt": "2026-12-13T17:01:34.016Z"
+      "createdAt": "2026-12-14T07:43:00.840Z"
     }
   ],
   "interestRules": [
@@ -252,7 +3336,7 @@
       "roundingMethod": "NEAREST_RUPEE",
       "effectiveDate": "2026-04-01",
       "status": "ACTIVE",
-      "createdAt": "2026-12-13T17:01:34.016Z"
+      "createdAt": "2026-12-14T07:43:00.840Z"
     }
   ],
   "paymentConfigs": [
@@ -315,52 +3399,6 @@
     }
   ],
   "auditLogs": [
-    {
-      "userId": "SA-001",
-      "actor": "Rajesh Sharma (Super Admin)",
-      "role": "SUPER_ADMIN",
-      "action": "LOGIN",
-      "module": "AUTH",
-      "relatedRecordId": "SA-001",
-      "previousValue": null,
-      "newValue": {
-        "email": "superadmin@anmolratan.local"
-      },
-      "reason": "Super Admin signed in",
-      "id": "LOG-0004",
-      "timestamp": "2026-12-13T17:06:16.486Z",
-      "referenceId": "REF-FD984520"
-    },
-    {
-      "userId": "SA-001",
-      "actor": "Rajesh Sharma (Super Admin)",
-      "role": "SUPER_ADMIN",
-      "action": "LOGOUT",
-      "module": "AUTH",
-      "relatedRecordId": "SA-001",
-      "previousValue": null,
-      "newValue": null,
-      "reason": "Super Admin signed out",
-      "id": "LOG-0003",
-      "timestamp": "2026-12-13T17:05:39.076Z",
-      "referenceId": "REF-C6A5D16E"
-    },
-    {
-      "userId": "SA-001",
-      "actor": "Rajesh Sharma (Super Admin)",
-      "role": "SUPER_ADMIN",
-      "action": "LOGIN",
-      "module": "AUTH",
-      "relatedRecordId": "SA-001",
-      "previousValue": null,
-      "newValue": {
-        "email": "superadmin@anmolratan.local"
-      },
-      "reason": "Super Admin signed in",
-      "id": "LOG-0002",
-      "timestamp": "2026-12-13T17:01:34.019Z",
-      "referenceId": "REF-95F3DBA4"
-    },
     {
       "id": "LOG-001",
       "userId": "SA-001",

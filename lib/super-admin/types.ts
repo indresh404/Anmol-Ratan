@@ -50,6 +50,8 @@ export interface Flat {
   authorizedOccupants: string[];
   twoWheelerParking: number;
   fourWheelerParking: number;
+  monthlyMaintenancePaise?: number;
+  yearlyPayments?: boolean[];
   status: 'ACTIVE' | 'INACTIVE';
   history: {
     date: string;
@@ -96,6 +98,7 @@ export interface MaintenanceRule {
   ruleName: string;
   chargeType: ChargeType;
   applicableBhk: string;
+  occupancyCategory?: 'ALL' | 'OWNER' | 'NON_OWNER';
   amountPaise: number;
   frequency: 'MONTHLY' | 'QUARTERLY' | 'ONE_TIME';
   effectiveDate: string;

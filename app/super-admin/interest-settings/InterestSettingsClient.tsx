@@ -21,6 +21,11 @@ export function InterestSettingsClient() {
   const [effectiveDate, setEffectiveDate] = useState('2027-01-01');
   const [toast, setToast] = useState('');
 
+  // One-time monthly penalty after 15th
+  const [latePenaltyEnabled, setLatePenaltyEnabled] = useState(true);
+  const [latePenaltyDueDay, setLatePenaltyDueDay] = useState(15);
+  const [latePenaltyAmountRupees, setLatePenaltyAmountRupees] = useState(200);
+
   // Preview inputs
   const [samplePrincipal, setSamplePrincipal] = useState(5000);
   const [sampleDays, setSampleDays] = useState(30);
@@ -82,6 +87,63 @@ export function InterestSettingsClient() {
           <span>{toast}</span>
         </div>
       )}
+
+      {/* One-time Late Penalty after 15th of every month */}
+      <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-900">
+              One-Time Monthly Late Penalty (After {latePenaltyDueDay}th of Every Month)
+            </h3>
+            <p className="text-xs text-slate-500">
+              Automatically adds a one-time penalty amount if payment is made after the {latePenaltyDueDay}th of the month.
+            </p>
+          </div>
+          <label className="inline-flex items-center gap-2 text-sm font-medium text-slate-700 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={latePenaltyEnabled}
+              onChange={(e) => setLatePenaltyEnabled(e.target.checked)}
+              className="w-4 h-4 accent-[#2563EB]"
+            />
+            Enabled
+          </label>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">Due Day of Month</label>
+            <input
+              type="number"
+              min={1}
+              max={28}
+              value={latePenaltyDueDay}
+              onChange={(e) => setLatePenaltyDueDay(Number(e.target.value))}
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg text-slate-900"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">One-Time Penalty Amount (₹)</label>
+            <input
+              type="number"
+              min={0}
+              value={latePenaltyAmountRupees}
+              onChange={(e) => setLatePenaltyAmountRupees(Number(e.target.value))}
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg text-slate-900"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              setToast(
+                `One-time late penalty of ₹${latePenaltyAmountRupees} after the ${latePenaltyDueDay}th of every month saved.`
+              )
+            }
+            className="px-4 py-2 bg-[#2563EB] hover:bg-blue-700 text-white text-sm font-medium rounded-lg cursor-pointer"
+          >
+            Save Penalty Rule
+          </button>
+        </div>
+      </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <form onSubmit={handleSave} className="lg:col-span-2 bg-white rounded-xl border border-slate-200 p-6 space-y-4">

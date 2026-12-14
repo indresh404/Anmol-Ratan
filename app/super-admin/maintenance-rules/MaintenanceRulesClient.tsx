@@ -6,12 +6,15 @@ import { PageHeader } from '@/components/super-admin/PageHeader';
 import { StatusBadge } from '@/components/super-admin/StatusBadge';
 import { ChargeType, MaintenanceRule } from '@/lib/super-admin/types';
 import { formatINR } from '@/lib/super-admin/money';
+import { InterestSettingsClient } from '../interest-settings/InterestSettingsClient';
 
 export function MaintenanceRulesClient() {
+  const [section, setSection] = useState<'rules' | 'penalty'>('rules');
   const [rules, setRules] = useState<MaintenanceRule[]>([]);
   const [ruleName, setRuleName] = useState('');
   const [chargeType, setChargeType] = useState<ChargeType>('FIXED');
   const [applicableBhk, setApplicableBhk] = useState('ALL');
+  const [occupancyCategory, setOccupancyCategory] = useState<'ALL' | 'OWNER' | 'NON_OWNER'>('ALL');
   const [amountRupees, setAmountRupees] = useState(500);
   const [frequency, setFrequency] = useState<'MONTHLY' | 'QUARTERLY' | 'ONE_TIME'>('MONTHLY');
   const [effectiveDate, setEffectiveDate] = useState('2027-01-01');
@@ -20,6 +23,7 @@ export function MaintenanceRulesClient() {
 
   // Preview state
   const [previewBhk, setPreviewBhk] = useState('2BHK');
+  const [previewOccupancy, setPreviewOccupancy] = useState<'OWNER' | 'NON_OWNER'>('OWNER');
   const [preview2W, setPreview2W] = useState(1);
   const [preview4W, setPreview4W] = useState(1);
 
@@ -42,6 +46,7 @@ export function MaintenanceRulesClient() {
         ruleName,
         chargeType,
         applicableBhk,
+        occupancyCategory,
         amountRupees: Number(amountRupees),
         frequency,
         effectiveDate,
@@ -66,7 +71,9 @@ export function MaintenanceRulesClient() {
   }
 
   // Live calculation preview using active rules
-  const activeRules = rules.filter((r) => r.status === 'ACTIVE');
+  const activeRules = rules.filter(
+    (r) => r.status === 'ACTIVE' && (!r.occupancyCategory || r.occupancyCategory === 'ALL' || r.occupancyCategory === previewOccupancy)
+  );
   const fixedPaise = activeRules
     .filter((r) => r.chargeType === 'FIXED')
     .reduce((sum, r) => sum + r.amountPaise, 0);
@@ -92,9 +99,35 @@ export function MaintenanceRulesClient() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Maintenance Rules"
-        description="Configure fixed, BHK-based, parking, and recurring charges. Future updates never alter past finalized bills."
+        title="Maintenance & Penalty"
+        description="Configure maintenance rules and late-payment penalty/interest settings in one place."
       />
+
+      <div className="flex gap-2 border-b border-slate-200 pb-2">
+        <button
+          type="button"
+          onClick={() => setSection('rules')}
+          className={`px-4 py-2 text-sm font-medium rounded-lg cursor-pointer ${
+            section === 'rules' ? 'bg-[#2563EB] text-white' : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          Maintenance Rules
+        </button>
+        <button
+          type="button"
+          onClick={() => setSection('penalty')}
+          className={`px-4 py-2 text-sm font-medium rounded-lg cursor-pointer ${
+            section === 'penalty' ? 'bg-[#2563EB] text-white' : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          Penalty & Interest Settings
+        </button>
+      </div>
+
+      {section === 'penalty' ? (
+        <InterestSettingsClient />
+      ) : (
+        <>
 
       <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 flex items-center gap-2.5 text-xs text-blue-800">
         <Info className="w-4 h-4 shrink-0" />
@@ -140,6 +173,17 @@ export function MaintenanceRulesClient() {
               <option value="3BHK">3BHK</option>
               <option value="4BHK">4BHK</option>
             </select>
+            <select
+              value={occupancyCategory}
+              onChange={(e) => setOccupancyCategory(e.target.value as 'ALL' | 'OWNER' | 'NON_OWNER')}
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white text-slate-900"
+            >
+              <option value="ALL">All (Owner & Rented)</option>
+              <option value="OWNER">Owner Living</option>
+              <option value="NON_OWNER">Non-Owner (Rented)</option>
+            </select>
+          </div>
+          <div>
             <input
               type="number"
               min={0}
@@ -210,6 +254,14 @@ export function MaintenanceRulesClient() {
                   <option value="2BHK">2BHK</option>
                   <option value="3BHK">3BHK</option>
                 </select>
+                <select
+                  value={previewOccupancy}
+                  onChange={(e) => setPreviewOccupancy(e.target.value as 'OWNER' | 'NON_OWNER')}
+                  className="px-2 py-1 border border-slate-300 rounded bg-white text-slate-900"
+                >
+                  <option value="OWNER">Owner</option>
+                  <option value="NON_OWNER">Non-Owner (Rent)</option>
+                </select>
                 <span>2W:</span>
                 <input
                   type="number"
@@ -274,7 +326,9 @@ export function MaintenanceRulesClient() {
                   <tr key={r.id} className="hover:bg-slate-50">
                     <td className="px-4 py-3">
                       <p className="font-medium text-slate-900">{r.ruleName}</p>
-                      <p className="text-xs text-slate-500">BHK: {r.applicableBhk} • Wings: {r.applicableWings}</p>
+                      <p className="text-xs text-slate-500">
+                        BHK: {r.applicableBhk} • {r.occupancyCategory === 'OWNER' ? 'Owner' : r.occupancyCategory === 'NON_OWNER' ? 'Non-Owner (Rent)' : 'All'} • Wings: {r.applicableWings}
+                      </p>
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-600">{r.chargeType.replace(/_/g, ' ')}</td>
                     <td className="px-4 py-3 font-medium text-slate-900">{formatINR(r.amountPaise)}</td>
@@ -299,6 +353,8 @@ export function MaintenanceRulesClient() {
           </div>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }

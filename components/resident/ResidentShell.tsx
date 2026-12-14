@@ -95,8 +95,12 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
           setResidentSession(profile);
           setResident(profile);
         } else {
-          clearResidentSession();
-          router.replace("/resident");
+          const localProfile = getResidentSession();
+          if (localProfile) {
+            setResident(localProfile);
+          } else {
+            router.replace("/resident");
+          }
         }
       })
       .catch(() => {

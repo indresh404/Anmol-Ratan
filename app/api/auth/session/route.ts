@@ -41,12 +41,12 @@ export async function GET(req: Request) {
 
   const refreshToken = cookieStore.get(REFRESH_COOKIE)?.value;
   if (!refreshToken) {
-    return NextResponse.json({ user: null }, { status: 401 });
+    return NextResponse.json({ user: null }, { status: 200 });
   }
 
   const rotated = rotateRefreshSession(refreshToken);
   if (!rotated) {
-    const res = NextResponse.json({ user: null, error: 'Session expired.' }, { status: 401 });
+    const res = NextResponse.json({ user: null, error: 'Session expired.' }, { status: 200 });
     res.cookies.delete(ACCESS_COOKIE);
     res.cookies.delete(REFRESH_COOKIE);
     return res;

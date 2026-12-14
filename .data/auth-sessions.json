@@ -5,8 +5,18 @@
     "tokenHash": "478705f30945db4d87e23996c37ad2a629535a227f9edb4eb44e2e2a5a9bad2e",
     "rememberMe": true,
     "expiresAt": 1799826775522,
-    "revoked": false,
+    "revoked": true,
     "createdAt": 1797234775522,
+    "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1"
+  },
+  {
+    "id": "60f1f567-6cb1-4da2-97f9-5af304cd7977",
+    "userId": "usr_4806f8a2-16cb-408d-80f0-f968754a20ed",
+    "tokenHash": "270713db99a538207acab1078ceb35d0be0416469794cb21fe230f06051f2d09",
+    "rememberMe": true,
+    "expiresAt": 1799827692865,
+    "revoked": true,
+    "createdAt": 1797235692865,
     "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1"
   }
 ]

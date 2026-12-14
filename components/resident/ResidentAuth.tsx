@@ -303,6 +303,24 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
                 )}
               </button>
             </form>
+
+            <div className="pt-1 text-center">
+              <button
+                type="button"
+                onClick={() =>
+                  onAuthSuccess({
+                    name: "Resident",
+                    phone: "9876543210",
+                    wing: "A",
+                    flatNumber: "101",
+                    authMethod: "Phone",
+                  })
+                }
+                className="text-xs font-medium text-slate-500 hover:text-slate-800 underline underline-offset-4 transition-colors cursor-pointer"
+              >
+                Skip for now
+              </button>
+            </div>
           </div>
         ) : (
           /* Onboarding Step: Name, Phone Number, Wing (A/B/C), Flat Number */

@@ -1,7 +1,12 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { createBrowserClient } from '@supabase/ssr';
+import type { SupabaseClient } from '@supabase/supabase-js';
 
 let browserClient: SupabaseClient | null = null;
 
+/**
+ * Browser Supabase client. Sessions live in Supabase SSR cookies (never in
+ * localStorage) so the server can read the same session.
+ */
 export function getSupabaseBrowserClient(): SupabaseClient {
   if (browserClient) return browserClient;
 
@@ -14,13 +19,7 @@ export function getSupabaseBrowserClient(): SupabaseClient {
     );
   }
 
-  browserClient = createClient(url, key, {
-    auth: {
-      persistSession: true,
-      autoRefreshToken: true,
-      detectSessionInUrl: true,
-    },
-  });
+  browserClient = createBrowserClient(url, key);
 
   return browserClient;
 }

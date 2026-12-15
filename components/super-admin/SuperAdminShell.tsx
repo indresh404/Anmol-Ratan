@@ -17,14 +17,7 @@ export function SuperAdminShell({ children, userName, userEmail }: SuperAdminShe
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const PUBLIC_PATHS = [
-    '/super-admin/login',
-    '/super-admin/setup-password',
-    '/super-admin/forgot-password',
-    '/super-admin/reset-password',
-  ];
-
-  if (PUBLIC_PATHS.includes(pathname)) {
+  if (pathname === '/super-admin/login' || pathname.startsWith('/super-admin/auth/')) {
     return <>{children}</>;
   }
 

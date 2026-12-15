@@ -12,11 +12,18 @@
  * Required server-side env (read from .env.local automatically):
  *   SUPABASE_URL (or NEXT_PUBLIC_SUPABASE_URL)
  *   SUPABASE_SECRET_KEY (or SUPABASE_SERVICE_ROLE_KEY)  -- server only
- *   SUPABASE_PUBLISHABLE_KEY (or NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY)
- *   NEXT_PUBLIC_SITE_URL (for the invitation redirect)
+ *   SUPER_ADMIN_INVITE_TTL_HOURS (optional, default 72)
  *
- * Idempotent: running it again never creates a second Super Admin.
- * Never prints passwords, tokens or keys.
+ * What it does (idempotent):
+ *   1. Creates the Supabase Auth user (no password, no email sent yet).
+ *   2. Writes the inactive protected role in public.users.
+ *   3. Inserts a PENDING row in public.invitations bound to that auth user id.
+ *
+ * The invited person then opens /super-admin/login, enters the invited email,
+ * receives a 6-digit email OTP, verifies it, sets a password, signs in with
+ * password + TOTP MFA, and only then reaches the dashboard.
+ *
+ * Never prints passwords, OTPs, tokens or keys.
  */
 
 import fs from 'node:fs';
@@ -55,14 +62,15 @@ const name = (arg('--name') || process.env.SUPER_ADMIN_NAME || '').trim();
 
 const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
 const secretKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
-const publishableKey =
-  process.env.SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 const siteUrl = (
   process.env.SUPER_ADMIN_SITE_URL ||
   process.env.NEXT_PUBLIC_SITE_URL ||
   process.env.NEXT_PUBLIC_APP_URL ||
   'http://localhost:3000'
 ).replace(/\/$/, '');
+const ttlHoursRaw = Number(process.env.SUPER_ADMIN_INVITE_TTL_HOURS || 72);
+const ttlHours =
+  Number.isFinite(ttlHoursRaw) && ttlHoursRaw > 0 ? Math.min(ttlHoursRaw, 24 * 30) : 72;
 
 function fail(message: string): never {
   console.error(`\n✖ ${message}\n`);
@@ -85,6 +93,7 @@ const admin: SupabaseClient = createClient(url, secretKey, {
 interface ProfileRow {
   id: string;
   email: string;
+  name: string | null;
   user_type: string;
   active: boolean;
 }
@@ -100,7 +109,7 @@ async function findAuthUserByEmail(target: string): Promise<User | null> {
   return null;
 }
 
-function appendAudit(eventType: string, metadata: Record<string, unknown>) {
+function appendJsonAudit(eventType: string, metadata: Record<string, unknown>) {
   try {
     const dataDir = path.join(process.cwd(), '.data');
     const dbPath = path.join(dataDir, 'super-admin-db.json');
@@ -124,7 +133,29 @@ function appendAudit(eventType: string, metadata: Record<string, unknown>) {
     });
     fs.writeFileSync(dbPath, JSON.stringify(db, null, 2));
   } catch {
-    // The audit feed is best-effort in the script.
+    // The JSON audit feed is best-effort in the script.
+  }
+}
+
+async function insertDbAudit(
+  eventType: string,
+  values: {
+    invitationId?: string | null;
+    targetUserId?: string | null;
+    metadata?: Record<string, unknown>;
+  }
+) {
+  try {
+    await admin.from('auth_audit_logs').insert({
+      event_type: eventType,
+      actor_email: 'developer-cli',
+      target_user_id: values.targetUserId ?? null,
+      target_email: email,
+      invitation_id: values.invitationId ?? null,
+      metadata: values.metadata ?? {},
+    });
+  } catch {
+    // Best effort; the main provisioning error is reported separately.
   }
 }
 
@@ -133,34 +164,42 @@ async function main() {
   console.log(`Email: ${email}`);
   console.log(`Name : ${name}\n`);
 
-  // 1. Refuse to create a second active Super Admin.
+  // 1. Refuse to create a second active Super Admin from the CLI.
   const { data: existingSuperAdmins, error: superAdminError } = await admin
     .from('users')
     .select('id, email, user_type, active')
     .eq('user_type', 'SuperAdmin');
 
   if (superAdminError) {
+    if (superAdminError.message.includes('public.users') || superAdminError.code === '42P01') {
+      fail('Schema is not applied. Run supabase/schema.sql in the Supabase SQL editor first.');
+    }
     fail(`Could not read public.users: ${superAdminError.message}`);
   }
 
   const activeSuperAdmin = (existingSuperAdmins as ProfileRow[] | null)?.find(
-    (row) => row.active === true && row.email.toLowerCase() !== email
+    (row) => row.active === true
   );
   if (activeSuperAdmin) {
     fail(
-      `A Super Admin already exists (${activeSuperAdmin.email}). ` +
-        'Deactivate or remove it before provisioning another.'
+      `An active Super Admin already exists (${activeSuperAdmin.email}). ` +
+        'Ask that Super Admin to send invitations from the dashboard API/UI, ' +
+        'or revoke it before running initial provisioning again.'
     );
   }
 
   // 2. Find the auth user and any existing profile.
   const authUser = await findAuthUserByEmail(email);
 
-  const { data: profileData } = await admin
+  const { data: profileData, error: profileQueryError } = await admin
     .from('users')
-    .select('id, email, user_type, active')
-    .eq('id', authUser?.id ?? '00000000-0000-0000-0000-000000000000')
+    .select('id, email, name, user_type, active')
+    .eq('email', email)
     .maybeSingle();
+
+  if (profileQueryError) {
+    fail(`Could not read public.users: ${profileQueryError.message}`);
+  }
   const profile = profileData as ProfileRow | null;
 
   if (profile && profile.user_type !== 'SuperAdmin') {
@@ -169,99 +208,105 @@ async function main() {
         'Provisioning will not promote an existing non-SuperAdmin account.'
     );
   }
-
-  if (profile?.user_type === 'SuperAdmin' && profile.active) {
-    console.log('✔ This Super Admin is already provisioned and active. Nothing to do.');
-    process.exit(0);
+  if (profile && authUser && profile.id !== authUser.id) {
+    fail('The existing profile row id does not match the Supabase Auth user id.');
   }
 
-  // 3. Create the Supabase Auth user and send the invitation.
-  const redirectTo = `${siteUrl}/super-admin/setup-password`;
+  // 3. Create the Supabase Auth user if needed. No email is sent here: the
+  //    6-digit OTP email is sent only when the invited person starts login.
   let userId = authUser?.id ?? '';
-  let invitationSent = false;
-  let mode: 'invite' | 'resend' | 'recovery' = 'invite';
-
   if (!authUser) {
-    const { data, error } = await admin.auth.admin.inviteUserByEmail(email, {
-      redirectTo,
-      data: { full_name: name },
+    const { data, error } = await admin.auth.admin.createUser({
+      email,
+      email_confirm: false,
+      user_metadata: { full_name: name },
     });
     if (error || !data.user) {
-      fail(`Could not send the invitation: ${error?.message ?? 'unknown error'}`);
+      fail(`Could not create the invited auth user: ${error?.message ?? 'unknown error'}`);
     }
     userId = data.user.id;
-    invitationSent = true;
-  } else if (!authUser.email_confirmed_at) {
-    mode = 'resend';
-    const { error } = await admin.auth.admin.inviteUserByEmail(email, {
-      redirectTo,
-      data: { full_name: name },
-    });
-    if (error) {
-      console.warn(`! Invitation resend failed: ${error.message}`);
-      console.warn('  The existing invitation may still be valid.');
-    } else {
-      invitationSent = true;
-    }
   } else {
-    // Already-confirmed account: send a recovery link instead; the reset page
-    // verifies active Super Admin status server-side.
-    mode = 'recovery';
-    if (publishableKey) {
-      const publicClient = createClient(url as string, publishableKey, {
-        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-      });
-      const { error } = await publicClient.auth.resetPasswordForEmail(email, {
-        redirectTo: `${siteUrl}/super-admin/reset-password`,
-      });
-      if (error) {
-        console.warn(`! Recovery email failed: ${error.message}`);
-      } else {
-        invitationSent = true;
-      }
-    } else {
-      console.warn('! SUPABASE_PUBLISHABLE_KEY is missing; no recovery email was sent.');
-    }
+    // Lift any previous revocation ban for a re-invitation.
+    await admin.auth.admin.updateUserById(userId, { ban_duration: 'none' }).catch(() => null);
   }
 
-  if (!userId) fail('Could not resolve the Supabase Auth user id.');
-
-  // 4. Trusted server-side role + profile write.
-  const activatedAlready = mode === 'recovery';
-  const { error: upsertError } = await admin.from('users').upsert(
-    {
+  // 4. Protected Super Admin authorization row (inactive until password setup).
+  if (!profile) {
+    const { error: insertError } = await admin.from('users').insert({
       id: userId,
       email,
       name,
       user_type: 'SuperAdmin',
       profile_completed: true,
-      active: activatedAlready,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: 'id' }
-  );
-
-  if (upsertError) {
-    fail(`Invitation sent, but writing public.users failed: ${upsertError.message}`);
+      active: false,
+    });
+    if (insertError) fail(`Could not write public.users: ${insertError.message}`);
+  } else {
+    const { error: updateError } = await admin
+      .from('users')
+      .update({
+        email,
+        name,
+        user_type: 'SuperAdmin',
+        profile_completed: true,
+        active: false,
+      })
+      .eq('id', userId);
+    if (updateError) fail(`Could not update public.users: ${updateError.message}`);
   }
 
-  appendAudit('SUPER_ADMIN_PROVISIONED', {
-    mode,
-    invitationSent,
+  // 5. Replace any previous pending invitation and insert the new one.
+  const { error: revokeError } = await admin
+    .from('invitations')
+    .update({ status: 'REVOKED', revoked_at: new Date().toISOString() })
+    .eq('email', email)
+    .eq('status', 'PENDING');
+
+  if (revokeError) {
+    if (revokeError.code === '42P01' || revokeError.message.includes('invitations')) {
+      fail(
+        'public.invitations does not exist. Run supabase/schema.sql in the Supabase SQL editor first.'
+      );
+    }
+    fail(`Could not replace pending invitations: ${revokeError.message}`);
+  }
+
+  const expiresAt = new Date(Date.now() + ttlHours * 60 * 60 * 1000).toISOString();
+  const { data: invitationData, error: invitationError } = await admin
+    .from('invitations')
+    .insert({
+      email,
+      user_id: userId,
+      status: 'PENDING',
+      expires_at: expiresAt,
+    })
+    .select('id, expires_at')
+    .single();
+
+  if (invitationError || !invitationData) {
+    fail(`Could not create the invitation: ${invitationError?.message ?? 'unknown error'}`);
+  }
+
+  const invitationId = (invitationData as { id: string }).id;
+  appendJsonAudit('INVITATION_CREATED', {
+    source: 'developer_cli',
     role: 'SuperAdmin',
+    expires_at: expiresAt,
   });
-  if (invitationSent) {
-    appendAudit('INVITATION_SENT', { mode });
-  }
+  appendJsonAudit('SUPER_ADMIN_PROVISIONED', { source: 'developer_cli', role: 'SuperAdmin' });
+  await insertDbAudit('INVITATION_CREATED', {
+    invitationId,
+    targetUserId: userId,
+    metadata: { source: 'developer_cli', expires_at: expiresAt },
+  });
 
-  console.log('✔ Super Admin account provisioned.');
+  console.log('✔ Invitation provisioned (awaiting email OTP verification + password setup).');
   console.log(`  Role    : SuperAdmin`);
-  console.log(`  Status  : ${activatedAlready ? 'active (password reset sent)' : 'awaiting password setup'}`);
-  console.log(
-    `  Email   : ${invitationSent ? 'sent to ' + email : 'not sent — resend manually if needed'}`
-  );
-  console.log(`  Next    : ${redirectTo}`);
-  console.log('\nNo passwords or secrets were printed or stored.\n');
+  console.log(`  Status  : inactive until the invited person sets a password`);
+  console.log(`  Expires : ${expiresAt} (${ttlHours} hours)`);
+  console.log(`  Login   : ${siteUrl}/super-admin/login`);
+  console.log('  Next    : enter the invited email there to receive the 6-digit OTP.');
+  console.log('\nNo passwords, OTPs or secrets were printed or stored by this script.\n');
 }
 
 main().catch((error) => {

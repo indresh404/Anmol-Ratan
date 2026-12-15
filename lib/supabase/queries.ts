@@ -1,4 +1,5 @@
 import { getSupabaseServerClient } from './server';
+import { getSupabaseAdminClient } from './admin';
 
 export type UserType = 'SuperAdmin' | 'Admin' | 'Resident';
 export type BhkType = '1 BHK' | '2 BHK';
@@ -189,7 +190,11 @@ export async function completeResidentProfile(
 
   if (userError) throw new Error(userError.message);
 
-  const { data: roomMapping, error: mapError } = await supabase
+  // Room mapping writes go through the server-only service client after the
+  // route has verified the resident's Supabase access token. Every profile or
+  // room edit resets approved=false so an admin must approve it again.
+  const admin = getSupabaseAdminClient();
+  const { data: roomMapping, error: mapError } = await admin
     .from('user_rooms')
     .upsert(
       {

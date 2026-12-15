@@ -3400,6 +3400,156 @@
   ],
   "auditLogs": [
     {
+      "userId": "AUTH",
+      "actor": "System",
+      "role": "SUPER_ADMIN",
+      "action": "ACCESS_DENIED",
+      "module": "AUTH",
+      "relatedRecordId": "talktous.at.damusia@gmail.com",
+      "previousValue": null,
+      "newValue": {
+        "flow": "check_email",
+        "reason": "email_not_authorized",
+        "ip": "::1",
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "reason": "Authentication event: ACCESS_DENIED",
+      "id": "LOG-0023",
+      "timestamp": "2026-12-15T14:38:57.908Z",
+      "referenceId": "REF-6C220365"
+    },
+    {
+      "userId": "AUTH",
+      "actor": "System",
+      "role": "SUPER_ADMIN",
+      "action": "ACCESS_DENIED",
+      "module": "AUTH",
+      "relatedRecordId": "AUTH",
+      "previousValue": null,
+      "newValue": {
+        "flow": "check_email",
+        "reason": "server_error",
+        "ip": "::1",
+        "userAgent": "curl/8.23.0"
+      },
+      "reason": "Authentication event: ACCESS_DENIED",
+      "id": "LOG-0022",
+      "timestamp": "2026-12-15T14:36:41.070Z",
+      "referenceId": "REF-714873C2"
+    },
+    {
+      "userId": "AUTH",
+      "actor": "System",
+      "role": "SUPER_ADMIN",
+      "action": "ACCESS_DENIED",
+      "module": "AUTH",
+      "relatedRecordId": "AUTH",
+      "previousValue": null,
+      "newValue": {
+        "flow": "check_email",
+        "reason": "server_error",
+        "ip": "::1",
+        "userAgent": "curl/8.23.0"
+      },
+      "reason": "Authentication event: ACCESS_DENIED",
+      "id": "LOG-0021",
+      "timestamp": "2026-12-15T14:34:45.640Z",
+      "referenceId": "REF-DBA171E0"
+    },
+    {
+      "userId": "AUTH",
+      "actor": "System",
+      "role": "SUPER_ADMIN",
+      "action": "ACCESS_DENIED",
+      "module": "AUTH",
+      "relatedRecordId": "AUTH",
+      "previousValue": null,
+      "newValue": {
+        "flow": "check_email",
+        "reason": "server_error",
+        "ip": "::1",
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "reason": "Authentication event: ACCESS_DENIED",
+      "id": "LOG-0020",
+      "timestamp": "2026-12-15T14:32:46.738Z",
+      "referenceId": "REF-3A17F9BA"
+    },
+    {
+      "userId": "AUTH",
+      "actor": "System",
+      "role": "SUPER_ADMIN",
+      "action": "ACCESS_DENIED",
+      "module": "AUTH",
+      "relatedRecordId": "AUTH",
+      "previousValue": null,
+      "newValue": {
+        "flow": "check_email",
+        "reason": "server_error",
+        "ip": "::1",
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "reason": "Authentication event: ACCESS_DENIED",
+      "id": "LOG-0019",
+      "timestamp": "2026-12-15T14:27:42.211Z",
+      "referenceId": "REF-E3648604"
+    },
+    {
+      "userId": "AUTH",
+      "actor": "System",
+      "role": "SUPER_ADMIN",
+      "action": "ACCESS_DENIED",
+      "module": "AUTH",
+      "relatedRecordId": "AUTH",
+      "previousValue": null,
+      "newValue": {
+        "flow": "check_email",
+        "reason": "server_error",
+        "ip": "::1",
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "reason": "Authentication event: ACCESS_DENIED",
+      "id": "LOG-0018",
+      "timestamp": "2026-12-15T14:26:35.521Z",
+      "referenceId": "REF-A8133191"
+    },
+    {
+      "userId": "AUTH",
+      "actor": "System",
+      "role": "SUPER_ADMIN",
+      "action": "LOGIN_FAILED",
+      "module": "AUTH",
+      "relatedRecordId": "indreshsuresh95@gmail.com",
+      "previousValue": null,
+      "newValue": {
+        "reason": "invalid_credentials",
+        "ip": "::1",
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "reason": "Authentication event: LOGIN_FAILED",
+      "id": "LOG-0017",
+      "timestamp": "2026-12-15T14:01:38.190Z",
+      "referenceId": "REF-8C195086"
+    },
+    {
+      "userId": "AUTH",
+      "actor": "System",
+      "role": "SUPER_ADMIN",
+      "action": "LOGIN_FAILED",
+      "module": "AUTH",
+      "relatedRecordId": "talktous.at.damusia@gmail.com",
+      "previousValue": null,
+      "newValue": {
+        "reason": "invalid_credentials",
+        "ip": "::1",
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "reason": "Authentication event: LOGIN_FAILED",
+      "id": "LOG-0016",
+      "timestamp": "2026-12-15T13:47:38.000Z",
+      "referenceId": "REF-292BFEFA"
+    },
+    {
       "userId": "SA-001",
       "actor": "Rajesh Sharma (Super Admin)",
       "role": "SUPER_ADMIN",

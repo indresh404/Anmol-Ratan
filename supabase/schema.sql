@@ -1,31 +1,30 @@
 -- ============================================================================
--- Anmol Ratan — single Supabase schema (3 tables)
+-- Anmol Ratan — Supabase schema (fresh install)
 --
---   1. public.users   one profile per Supabase auth user; trusted role lives on
---                     the row, invitation state comes from Supabase Auth
---   2. public.rooms   the room inventory Super Admin adds (wing / room / BHK)
---   3. public.user_rooms  which room a resident selected (Owner / Rent)
+-- Run this entire file once in a new Supabase project (SQL Editor).
+-- There is no other migration file. This file always contains the complete,
+-- clean CREATE TABLE setup for the app.
 --
--- Paste this whole file into the Supabase SQL editor, or run:
---   psql "<DATABASE_URL>" -f supabase/schema.sql
---
--- Safe to run more than once.
+-- Tables:
+--   public.users            resident / admin / Super Admin profiles + role
+--   public.rooms            room inventory (wing A/B/C, 3-digit room, 1/2 BHK)
+--   public.user_rooms       resident room choice + admin approval flag
+--   public.invitations      Super Admin invitations bound to auth user id
+--   public.auth_audit_logs  invitation / auth / MFA / role-change audit trail
 -- ============================================================================
 
 create extension if not exists "pgcrypto";
 
 -- ----------------------------------------------------------------------------
 -- 1. USERS
---    id = auth.users.id. user_type is the trusted role and can only be
---    changed by the service role (see trigger below). active = false means an
---    invited Super Admin has not set a password yet.
 -- ----------------------------------------------------------------------------
-create table if not exists public.users (
+create table public.users (
   id uuid primary key references auth.users (id) on delete cascade,
   email text not null,
   name text not null default '',
   phone text not null default '',
   user_type text not null default 'Resident'
+    constraint users_user_type_check
     check (user_type in ('SuperAdmin', 'Admin', 'Resident')),
   profile_completed boolean not null default false,
   active boolean not null default true,
@@ -33,56 +32,35 @@ create table if not exists public.users (
   updated_at timestamptz not null default now()
 );
 
-create unique index if not exists uq_users_email on public.users (lower(email));
-create index if not exists idx_users_user_type on public.users (user_type);
-
--- Clean up invitation columns from older schema files. Supabase Auth already
--- tracks invited_at and link expiry, so public.users does not need them.
-alter table public.users drop column if exists invite_status;
-alter table public.users drop column if exists invite_expires_at;
-alter table public.users drop column if exists invite_accepted_at;
-alter table public.users drop column if exists invited_by;
-
+create unique index uq_users_email on public.users (lower(email));
+create index idx_users_user_type on public.users (user_type);
+create index idx_users_super_admin_active
+  on public.users (id)
+  where user_type = 'SuperAdmin' and active = true;
 
 -- ----------------------------------------------------------------------------
 -- 2. ROOMS
 -- ----------------------------------------------------------------------------
-create table if not exists public.rooms (
+create table public.rooms (
   id uuid primary key default gen_random_uuid(),
   wing text not null
     constraint rooms_wing_check check (wing in ('A', 'B', 'C')),
   room_number text not null
     constraint rooms_room_number_check check (room_number ~ '^[0-9]{3}$'),
   bhk text not null default '2 BHK'
-    constraint rooms_bhk_check
-    check (bhk in ('1 BHK', '2 BHK')),
+    constraint rooms_bhk_check check (bhk in ('1 BHK', '2 BHK')),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint uq_rooms_wing_room unique (wing, room_number)
 );
 
-create index if not exists idx_rooms_wing on public.rooms (wing);
-create index if not exists idx_rooms_bhk on public.rooms (bhk);
-
--- Older schema files had a floor column; the room number already encodes it.
-alter table public.rooms drop column if exists floor;
-
--- Keep the rules correct for databases created from an older schema file.
-alter table public.rooms drop constraint if exists rooms_wing_check;
-alter table public.rooms add constraint rooms_wing_check check (wing in ('A', 'B', 'C'));
-
-alter table public.rooms drop constraint if exists rooms_room_number_check;
-alter table public.rooms add constraint rooms_room_number_check
-  check (room_number ~ '^[0-9]{3}$');
-
-alter table public.rooms drop constraint if exists rooms_bhk_check;
-alter table public.rooms add constraint rooms_bhk_check
-  check (bhk in ('1 BHK', '2 BHK'));
+create index idx_rooms_wing on public.rooms (wing);
+create index idx_rooms_bhk on public.rooms (bhk);
 
 -- ----------------------------------------------------------------------------
--- 3. USER_ROOMS — which room a user selected
+-- 3. USER_ROOMS — resident <-> room mapping and approval state
 -- ----------------------------------------------------------------------------
-create table if not exists public.user_rooms (
+create table public.user_rooms (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.users (id) on delete cascade,
   room_id uuid not null references public.rooms (id) on delete restrict,
@@ -95,13 +73,62 @@ create table if not exists public.user_rooms (
   constraint uq_user_rooms_user unique (user_id)
 );
 
-create index if not exists idx_user_rooms_room_id on public.user_rooms (room_id);
-create index if not exists idx_user_rooms_approved on public.user_rooms (approved);
+create index idx_user_rooms_room_id on public.user_rooms (room_id);
+create index idx_user_rooms_approved on public.user_rooms (approved);
 
 -- ----------------------------------------------------------------------------
--- updated_at trigger for every table
+-- 4. INVITATIONS — explicit Super Admin authorization
 -- ----------------------------------------------------------------------------
-create or replace function public.set_updated_at()
+create table public.invitations (
+  id uuid primary key default gen_random_uuid(),
+  email text not null,
+  user_id uuid references auth.users (id) on delete set null,
+  status text not null default 'PENDING'
+    constraint invitations_status_check
+    check (status in ('PENDING', 'ACCEPTED', 'REVOKED', 'EXPIRED')),
+  created_by uuid references auth.users (id) on delete set null,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null default (now() + interval '72 hours'),
+  accepted_at timestamptz,
+  revoked_at timestamptz,
+  updated_at timestamptz not null default now()
+);
+
+create index idx_invitations_email on public.invitations (lower(email));
+create index idx_invitations_user_id on public.invitations (user_id);
+create index idx_invitations_status on public.invitations (status);
+create index idx_invitations_expires_at on public.invitations (expires_at);
+create unique index uq_invitations_pending_email
+  on public.invitations (lower(email))
+  where status = 'PENDING';
+
+-- ----------------------------------------------------------------------------
+-- 5. AUTH_AUDIT_LOGS — invitation / auth / MFA / role-change audit trail
+-- ----------------------------------------------------------------------------
+create table public.auth_audit_logs (
+  id bigint generated always as identity primary key,
+  event_type text not null,
+  actor_id uuid,
+  actor_email text,
+  target_user_id uuid,
+  target_email text,
+  invitation_id uuid references public.invitations (id) on delete set null,
+  ip text,
+  user_agent text,
+  metadata jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+create index idx_auth_audit_logs_event_type on public.auth_audit_logs (event_type);
+create index idx_auth_audit_logs_created_at on public.auth_audit_logs (created_at desc);
+create index idx_auth_audit_logs_target_user on public.auth_audit_logs (target_user_id);
+create index idx_auth_audit_logs_target_email
+  on public.auth_audit_logs (lower(target_email));
+
+-- ----------------------------------------------------------------------------
+-- updated_at trigger function
+-- ----------------------------------------------------------------------------
+create function public.set_updated_at()
 returns trigger
 language plpgsql
 as $$
@@ -111,25 +138,26 @@ begin
 end;
 $$;
 
-drop trigger if exists trg_users_updated_at on public.users;
 create trigger trg_users_updated_at
   before update on public.users
   for each row execute function public.set_updated_at();
 
-drop trigger if exists trg_rooms_updated_at on public.rooms;
 create trigger trg_rooms_updated_at
   before update on public.rooms
   for each row execute function public.set_updated_at();
 
-drop trigger if exists trg_user_rooms_updated_at on public.user_rooms;
 create trigger trg_user_rooms_updated_at
   before update on public.user_rooms
   for each row execute function public.set_updated_at();
 
+create trigger trg_invitations_updated_at
+  before update on public.invitations
+  for each row execute function public.set_updated_at();
+
 -- ----------------------------------------------------------------------------
--- Trusted role helper (SECURITY DEFINER so RLS cannot recurse)
+-- Trusted role helper
 -- ----------------------------------------------------------------------------
-create or replace function public.is_super_admin()
+create function public.is_super_admin()
 returns boolean
 language sql
 stable
@@ -149,12 +177,56 @@ revoke all on function public.is_super_admin() from public;
 grant execute on function public.is_super_admin() to authenticated, service_role;
 
 -- ----------------------------------------------------------------------------
+-- Sync every new Supabase Auth user into public.users
+-- Fires when a user is created by app signup, an invitation, the Auth
+-- dashboard, or any admin API. Defaults to an active Resident account; Super
+-- Admin provisioning then promotes the row to inactive SuperAdmin explicitly.
+-- ----------------------------------------------------------------------------
+create function public.handle_new_auth_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  insert into public.users (
+    id,
+    email,
+    name,
+    phone,
+    user_type,
+    profile_completed,
+    active
+  )
+  values (
+    new.id,
+    lower(coalesce(new.email, '')),
+    coalesce(
+      nullif(new.raw_user_meta_data->>'full_name', ''),
+      nullif(new.raw_user_meta_data->>'name', ''),
+      ''
+    ),
+    coalesce(new.phone, ''),
+    'Resident',
+    false,
+    true
+  )
+  on conflict do nothing;
+
+  return new;
+end;
+$$;
+
+revoke all on function public.handle_new_auth_user() from public;
+
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_auth_user();
+
+-- ----------------------------------------------------------------------------
 -- Escalation guards
 -- ----------------------------------------------------------------------------
--- A signed-in client may create/update its own profile, but can never choose
--- or change its role or active flag. The service role
--- (provisioning script / trusted API) runs with auth.uid() = null.
-create or replace function public.guard_users_role()
+create function public.guard_users_role()
 returns trigger
 language plpgsql
 security definer
@@ -178,14 +250,11 @@ begin
 end;
 $$;
 
-drop trigger if exists trg_guard_users_role on public.users;
 create trigger trg_guard_users_role
   before insert or update on public.users
   for each row execute function public.guard_users_role();
 
--- A resident may choose a room, but may not self-approve it or move the
--- mapping to another user.
-create or replace function public.guard_user_rooms_client_write()
+create function public.guard_user_rooms_client_write()
 returns trigger
 language plpgsql
 security definer
@@ -197,19 +266,16 @@ begin
       new.approved := false;
       new.user_id := auth.uid();
     elsif tg_op = 'UPDATE' then
-      if new.approved is distinct from old.approved then
-        raise exception 'approved cannot be changed by the client.' using errcode = '42501';
-      end if;
       if new.user_id is distinct from old.user_id then
         raise exception 'user_id cannot be changed by the client.' using errcode = '42501';
       end if;
+      new.approved := false;
     end if;
   end if;
   return new;
 end;
 $$;
 
-drop trigger if exists trg_guard_user_rooms_client_write on public.user_rooms;
 create trigger trg_guard_user_rooms_client_write
   before insert or update on public.user_rooms
   for each row execute function public.guard_user_rooms_client_write();
@@ -220,90 +286,100 @@ create trigger trg_guard_user_rooms_client_write
 alter table public.users enable row level security;
 alter table public.rooms enable row level security;
 alter table public.user_rooms enable row level security;
+alter table public.invitations enable row level security;
+alter table public.auth_audit_logs enable row level security;
 
 grant usage on schema public to anon, authenticated;
 
--- users ---------------------------------------------------------------------
+-- users
 grant select, insert, update on public.users to authenticated;
 
-drop policy if exists "Users read own profile" on public.users;
 create policy "Users read own profile"
   on public.users for select to authenticated
   using (id = auth.uid() or public.is_super_admin());
 
-drop policy if exists "Users insert own profile" on public.users;
 create policy "Users insert own profile"
   on public.users for insert to authenticated
   with check (id = auth.uid());
 
-drop policy if exists "Users update own profile" on public.users;
 create policy "Users update own profile"
   on public.users for update to authenticated
   using (id = auth.uid())
   with check (id = auth.uid());
 
--- rooms ---------------------------------------------------------------------
--- Readable by everyone (residents need the list before onboarding).
--- Writes happen only through the service role in the Super Admin API.
+-- rooms (readable by everyone; writes only through service role)
 grant select on public.rooms to anon, authenticated;
-revoke insert, update, delete on public.rooms from anon, authenticated;
 
-drop policy if exists "Rooms are readable" on public.rooms;
 create policy "Rooms are readable"
   on public.rooms for select to anon, authenticated
   using (true);
 
--- user_rooms ----------------------------------------------------------------
+-- user_rooms
 grant select, insert, update, delete on public.user_rooms to authenticated;
 
-drop policy if exists "Users read own room mapping" on public.user_rooms;
 create policy "Users read own room mapping"
   on public.user_rooms for select to authenticated
   using (user_id = auth.uid() or public.is_super_admin());
 
-drop policy if exists "Users insert own room mapping" on public.user_rooms;
 create policy "Users insert own room mapping"
   on public.user_rooms for insert to authenticated
   with check (user_id = auth.uid());
 
-drop policy if exists "Users update own room mapping" on public.user_rooms;
 create policy "Users update own room mapping"
   on public.user_rooms for update to authenticated
   using (user_id = auth.uid())
   with check (user_id = auth.uid());
 
-drop policy if exists "Users delete own room mapping" on public.user_rooms;
 create policy "Users delete own room mapping"
   on public.user_rooms for delete to authenticated
   using (user_id = auth.uid());
 
--- service_role bypasses RLS; these grants are explicit for clarity.
+-- invitations (service role writes; active Super Admins read)
+revoke all on public.invitations from anon, authenticated;
+grant select on public.invitations to authenticated;
+
+create policy "Super admins read invitations"
+  on public.invitations for select to authenticated
+  using (public.is_super_admin());
+
+-- auth_audit_logs (service role writes; active Super Admins read)
+revoke all on public.auth_audit_logs from anon, authenticated;
+grant select on public.auth_audit_logs to authenticated;
+
+create policy "Super admins read auth audit logs"
+  on public.auth_audit_logs for select to authenticated
+  using (public.is_super_admin());
+
+-- service_role full access
 grant select, insert, update, delete on public.users to service_role;
 grant select, insert, update, delete on public.rooms to service_role;
 grant select, insert, update, delete on public.user_rooms to service_role;
+grant select, insert, update, delete on public.invitations to service_role;
+grant select, insert, update, delete on public.auth_audit_logs to service_role;
+grant usage, select on all sequences in schema public to service_role;
 
 -- ============================================================================
--- SEED — room inventory (safe to re-run)
+-- SEED — room inventory (wings A/B/C, 3-digit room numbers, 1/2 BHK only)
 -- ============================================================================
-insert into public.rooms (wing, room_number, bhk)
-values
-  ('A', '001', '1 BHK'), ('A', '101', '2 BHK'), ('A', '102', '2 BHK'),
-  ('A', '103', '1 BHK'), ('A', '104', '1 BHK'), ('A', '701', '2 BHK'),
+insert into public.rooms (wing, room_number, bhk) values
+  ('A', '001', '1 BHK'),
+  ('A', '101', '2 BHK'),
+  ('A', '102', '2 BHK'),
+  ('A', '103', '1 BHK'),
+  ('A', '104', '1 BHK'),
+  ('A', '701', '2 BHK'),
   ('A', '702', '2 BHK'),
-  ('B', '001', '1 BHK'), ('B', '101', '2 BHK'), ('B', '102', '2 BHK'),
-  ('B', '103', '1 BHK'), ('B', '104', '1 BHK'), ('B', '701', '2 BHK'),
+  ('B', '001', '1 BHK'),
+  ('B', '101', '2 BHK'),
+  ('B', '102', '2 BHK'),
+  ('B', '103', '1 BHK'),
+  ('B', '104', '1 BHK'),
+  ('B', '701', '2 BHK'),
   ('B', '702', '2 BHK'),
-  ('C', '001', '1 BHK'), ('C', '101', '2 BHK'), ('C', '102', '2 BHK'),
-  ('C', '103', '1 BHK'), ('C', '104', '1 BHK'), ('C', '701', '2 BHK'),
-  ('C', '702', '2 BHK')
-on conflict (wing, room_number) do update
-  set bhk = excluded.bhk,
-      updated_at = now();
-
--- Verification queries:
--- select wing, count(*) from public.rooms group by wing order by wing;
--- select email, name, user_type, active from public.users;
--- select u.email, r.wing || '-' || r.room_number as flat, ur.occupancy_type, ur.approved
---   from public.user_rooms ur
---   join public.users u on u.id = ur.user_id
---   join public.rooms r on r.id = ur.room_id;
+  ('C', '001', '1 BHK'),
+  ('C', '101', '2 BHK'),
+  ('C', '102', '2 BHK'),
+  ('C', '103', '1 BHK'),
+  ('C', '104', '1 BHK'),
+  ('C', '701', '2 BHK'),
+  ('C', '702', '2 BHK');

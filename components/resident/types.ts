@@ -14,6 +14,9 @@ export interface ResidentProfile {
   wing: WingOption;
   flatNumber: string;
   authMethod: AuthMethod;
+  approved: boolean;
+  occupancyType?: "Owner" | "Rent";
+  email?: string;
 }
 
 export interface MaintenanceBill {

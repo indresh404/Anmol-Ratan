@@ -1,112 +1,230 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
-  User,
-  Phone,
-  Lock,
-  Eye,
-  EyeOff,
-  CheckCircle2,
-  ShieldCheck,
-  Building2,
   AlertCircle,
+  Building2,
+  CheckCircle2,
+  Clock3,
+  Home,
+  KeyRound,
+  Loader2,
+  Phone,
+  ShieldCheck,
+  User,
 } from "lucide-react";
 import ResidentShell, {
   getResidentSession,
   setResidentSession,
 } from "@/components/resident/ResidentShell";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import type { ResidentProfile, WingOption } from "@/components/resident/types";
+
+interface RoomOption {
+  id: string;
+  wing: string;
+  room_number: string;
+  bhk: string;
+}
+
+const inputClass =
+  "w-full min-h-[44px] px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#2563EB] focus:border-[#2563EB] transition-colors";
 
 export default function ResidentSettingsPage() {
   const [resident, setResident] = useState<ResidentProfile | null>(null);
+  const [rooms, setRooms] = useState<RoomOption[]>([]);
+  const [email, setEmail] = useState("");
 
-  // Profile state
   const [editName, setEditName] = useState("");
   const [editPhone, setEditPhone] = useState("");
-  const [editWing, setEditWing] = useState<WingOption>("A");
-  const [editFlat, setEditFlat] = useState("");
-  const [profileSaved, setProfileSaved] = useState(false);
+  const [editWing, setEditWing] = useState<WingOption | "">("");
+  const [editRoom, setEditRoom] = useState("");
+  const [editOccupancy, setEditOccupancy] = useState<"Owner" | "Rent" | "">("");
 
-  // Password state
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [showNewPassword, setShowNewPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [passwordError, setPasswordError] = useState<string | null>(null);
-  const [passwordSaved, setPasswordSaved] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
 
   useEffect(() => {
-    const profile = getResidentSession();
-    if (profile) {
-      setResident(profile);
-      setEditName(profile.name);
-      setEditPhone(profile.phone);
-      setEditWing(profile.wing);
-      setEditFlat(profile.flatNumber);
+    let active = true;
+
+    async function load() {
+      const local = getResidentSession();
+      if (local && active) {
+        setResident(local);
+        setEmail(local.email || "");
+        setEditName(local.name || "");
+        setEditPhone(local.phone || "");
+        setEditWing(local.wing || "");
+        setEditRoom(local.flatNumber || "");
+        setEditOccupancy(local.occupancyType || "");
+      }
+
+      try {
+        const supabase = getSupabaseBrowserClient();
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+
+        if (session) {
+          const res = await fetch("/api/resident/profile", {
+            headers: { Authorization: `Bearer ${session.access_token}` },
+          });
+          const data = res.ok ? await res.json() : null;
+          if (!active) return;
+
+          if (res.ok && data?.user && data.roomMapping?.rooms) {
+            const profile: ResidentProfile = {
+              name: data.user.name || "",
+              phone: data.user.phone || "",
+              wing: data.roomMapping.rooms.wing as WingOption,
+              flatNumber: data.roomMapping.rooms.room_number,
+              authMethod: "Google",
+              approved: data.roomMapping.approved === true,
+              occupancyType: data.roomMapping.occupancy_type as
+                | "Owner"
+                | "Rent"
+                | undefined,
+              email: data.user.email,
+            };
+            setResidentSession(profile);
+            setResident(profile);
+            setEmail(data.user.email || "");
+            setEditName(profile.name);
+            setEditPhone(profile.phone);
+            setEditWing(profile.wing);
+            setEditRoom(profile.flatNumber);
+            setEditOccupancy(profile.occupancyType || "");
+          }
+
+          if (Array.isArray(data?.wingsRooms)) {
+            setRooms(data.wingsRooms);
+          }
+        }
+      } catch {
+        // Local session is still usable as a fallback.
+      } finally {
+        if (active) setLoading(false);
+      }
     }
+
+    load();
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const availableWings = useMemo(() => {
+    const fromRooms = Array.from(new Set(rooms.map((r) => r.wing))).sort();
+    return (fromRooms.length > 0
+      ? fromRooms
+      : ["A", "B", "C"]) as WingOption[];
+  }, [rooms]);
+
+  const availableRoomsForWing = useMemo(
+    () => rooms.filter((r) => r.wing === editWing),
+    [rooms, editWing]
+  );
+
+  async function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault();
-    if (!resident) return;
+    if (!resident || saving) return;
+    setError("");
+    setSuccess("");
 
-    const updated: ResidentProfile = {
-      ...resident,
-      name: editName.trim() || resident.name,
-      phone: editPhone.trim() || resident.phone,
-      wing: editWing,
-      flatNumber: editFlat.trim().toUpperCase() || resident.flatNumber,
-    };
-
-    setResidentSession(updated);
-    setResident(updated);
-    setProfileSaved(true);
-    setTimeout(() => setProfileSaved(false), 2400);
-  };
-
-  // Password strength calculation (0 to 3)
-  const getPasswordStrength = (pwd: string) => {
-    if (!pwd) return 0;
-    let score = 0;
-    if (pwd.length >= 6) score += 1;
-    if (pwd.length >= 8 && /[0-9]/.test(pwd)) score += 1;
-    if (/[^A-Za-z0-9]/.test(pwd) || (/[A-Z]/.test(pwd) && /[a-z]/.test(pwd))) {
-      score += 1;
-    }
-    return score;
-  };
-
-  const strength = getPasswordStrength(newPassword);
-  const strengthLabels = ["", "Weak", "Good", "Strong"];
-
-  const handleSavePassword = (e: React.FormEvent) => {
-    e.preventDefault();
-    setPasswordError(null);
-
-    if (newPassword.length < 6) {
-      setPasswordError("Password must be at least 6 characters long.");
+    if (editName.trim().length < 2) {
+      setError("Please enter your full name.");
       return;
     }
-    if (newPassword !== confirmPassword) {
-      setPasswordError("Passwords do not match.");
+    if (!/^[0-9+\- ]{10,15}$/.test(editPhone.trim())) {
+      setError("Please enter a valid phone number (10 to 15 digits).");
+      return;
+    }
+    if (!editWing) {
+      setError("Please select your wing.");
+      return;
+    }
+    if (!editRoom) {
+      setError("Please select your flat / room.");
+      return;
+    }
+    if (!editOccupancy) {
+      setError("Please select whether you are the Owner or on Rent.");
       return;
     }
 
-    if (resident) {
-      const updatedWithPassword = {
-        ...resident,
-        password: newPassword,
-      } as ResidentProfile;
-      setResidentSession(updatedWithPassword);
-      setResident(updatedWithPassword);
-    }
+    setSaving(true);
+    try {
+      const supabase = getSupabaseBrowserClient();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
 
-    setNewPassword("");
-    setConfirmPassword("");
-    setPasswordSaved(true);
-    setTimeout(() => setPasswordSaved(false), 2600);
-  };
+      if (!session) {
+        // Legacy local-only session fallback.
+        const legacyUpdated: ResidentProfile = {
+          ...resident,
+          name: editName.trim(),
+          phone: editPhone.trim(),
+          wing: editWing,
+          flatNumber: editRoom,
+          occupancyType: editOccupancy,
+        };
+        setResidentSession(legacyUpdated);
+        setResident(legacyUpdated);
+        setSuccess("Profile details updated.");
+        return;
+      }
+
+      const res = await fetch("/api/resident/profile", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({
+          name: editName.trim(),
+          phone: editPhone.trim(),
+          wing: editWing,
+          room_number: editRoom,
+          occupancy_type: editOccupancy,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Could not save your profile. Please try again.");
+        return;
+      }
+
+      const updated: ResidentProfile = {
+        name: data.user.name,
+        phone: data.user.phone || "",
+        wing: data.roomMapping.rooms.wing as WingOption,
+        flatNumber: data.roomMapping.rooms.room_number,
+        authMethod: "Google",
+        approved: data.roomMapping.approved === true,
+        occupancyType: data.roomMapping.occupancy_type as "Owner" | "Rent",
+        email: data.user.email,
+      };
+      setResidentSession(updated);
+      setResident(updated);
+      setEditName(updated.name);
+      setEditPhone(updated.phone);
+      setEditWing(updated.wing);
+      setEditRoom(updated.flatNumber);
+      setEditOccupancy(updated.occupancyType || editOccupancy);
+      setSuccess(
+        updated.approved
+          ? "Profile details updated."
+          : "Profile changes saved. Your profile is pending admin approval."
+      );
+    } catch {
+      setError("Network error. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   const initials = (editName || resident?.name || "R")
     .split(" ")
@@ -115,42 +233,89 @@ export default function ResidentSettingsPage() {
     .slice(0, 2)
     .toUpperCase();
 
+  const isApproved = resident?.approved === true;
+
   return (
     <ResidentShell>
-      <div className="max-w-2xl mx-auto space-y-5 sm:space-y-6">
+      <div
+        className="max-w-2xl mx-auto space-y-5 sm:space-y-6 text-slate-900"
+        style={{ colorScheme: "light" }}
+      >
         {/* Page Header + Resident Identity Summary Card */}
-        <section className="bg-[var(--bg-surface)] rounded-[20px] border border-[var(--border-subtle)] p-5 sm:p-6 shadow-2xs flex items-center justify-between gap-4">
+        <section className="bg-white rounded-[20px] border border-slate-200 p-5 sm:p-6 shadow-xs flex items-center justify-between gap-4">
           <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-12 h-12 rounded-2xl bg-[var(--accent-primary)] text-white font-semibold text-sm flex items-center justify-center shrink-0 shadow-xs">
+            <div className="w-12 h-12 rounded-2xl bg-[#2563EB] text-white font-semibold text-sm flex items-center justify-center shrink-0 shadow-xs">
               {initials}
             </div>
             <div className="min-w-0">
-              <h1 className="text-base sm:text-lg font-semibold tracking-[-0.02em] text-[var(--text-primary)] truncate">
+              <h1 className="text-base sm:text-lg font-semibold tracking-[-0.02em] text-slate-900 truncate">
                 {editName || "Resident Profile"}
               </h1>
-              <p className="text-xs text-[var(--text-secondary)] mt-0.5 tabular-nums truncate">
-                Wing {editWing} · Flat {editFlat || "—"} ·{" "}
-                {editPhone || "No phone set"}
+              <p className="text-xs text-slate-600 mt-0.5 tabular-nums truncate">
+                {editWing ? `Wing ${editWing} • ` : ""}
+                {editRoom ? `Flat ${editRoom}` : "No flat selected"}
+                {editPhone ? ` • ${editPhone}` : ""}
               </p>
+              {email && (
+                <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                  {email}
+                </p>
+              )}
             </div>
           </div>
 
-          <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--bg-primary)] border border-[var(--border-subtle)] text-xs font-medium text-[var(--text-secondary)] shrink-0">
-            <Building2 className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
-            <span>Verified Resident</span>
+          <span
+            className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium shrink-0 ${
+              isApproved
+                ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+                : "bg-amber-50 border-amber-200 text-amber-700"
+            }`}
+          >
+            {isApproved ? (
+              <>
+                <ShieldCheck className="w-3.5 h-3.5" />
+                Approved Resident
+              </>
+            ) : (
+              <>
+                <Clock3 className="w-3.5 h-3.5" />
+                Pending Approval
+              </>
+            )}
           </span>
         </section>
 
-        {/* Card 1: Personal & Flat Details */}
+        {!isApproved && !loading && (
+          <div className="rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 text-sm text-amber-800 flex items-start gap-2">
+            <Clock3 className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>
+              Your profile is waiting for admin approval. You can only edit
+              your profile for now. Saving changes will send it for approval
+              again.
+            </span>
+          </div>
+        )}
+
+        {error && (
+          <div
+            role="alert"
+            className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-red-50 border border-red-200 text-sm font-medium text-red-700"
+          >
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        {/* Card: Personal & Flat Details */}
         <form
           onSubmit={handleSaveProfile}
-          className="bg-[var(--bg-surface)] rounded-[20px] border border-[var(--border-subtle)] p-5 sm:p-6 space-y-4 shadow-2xs"
+          className="bg-white rounded-[20px] border border-slate-200 p-5 sm:p-6 space-y-4 shadow-xs"
         >
-          <div className="pb-3 border-b border-[var(--border-subtle)]">
-            <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
-              Personal &amp; Unit Details
+          <div className="pb-3 border-b border-slate-200">
+            <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-slate-900">
+              Edit Profile
             </h2>
-            <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+            <p className="text-xs text-slate-600 mt-0.5">
               Update your contact information and society flat assignment
             </p>
           </div>
@@ -160,15 +325,12 @@ export default function ResidentSettingsPage() {
             <div>
               <label
                 htmlFor="settings-name"
-                className="block text-xs font-medium text-[var(--text-primary)] mb-1.5"
+                className="block text-xs font-medium text-slate-700 mb-1.5"
               >
-                Full Name
+                Full Name <span className="text-red-500">*</span>
               </label>
               <div className="relative">
-                <User
-                  className="w-4 h-4 text-[var(--text-secondary)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                  strokeWidth={1.75}
-                />
+                <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   id="settings-name"
                   type="text"
@@ -176,7 +338,7 @@ export default function ResidentSettingsPage() {
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
                   placeholder="Enter full name"
-                  className="w-full min-h-[44px] pl-10 pr-3.5 py-2.5 text-base sm:text-sm rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)]/45 text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/60 focus:outline-none focus:border-[var(--accent-primary)] transition-colors"
+                  className={`${inputClass} pl-10`}
                 />
               </div>
             </div>
@@ -185,51 +347,54 @@ export default function ResidentSettingsPage() {
             <div>
               <label
                 htmlFor="settings-phone"
-                className="block text-xs font-medium text-[var(--text-primary)] mb-1.5"
+                className="block text-xs font-medium text-slate-700 mb-1.5"
               >
-                Phone Number
+                Phone Number <span className="text-red-500">*</span>
               </label>
               <div className="relative">
-                <Phone
-                  className="w-4 h-4 text-[var(--text-secondary)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                  strokeWidth={1.75}
-                />
+                <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   id="settings-phone"
                   type="tel"
                   required
+                  inputMode="tel"
                   value={editPhone}
                   onChange={(e) => setEditPhone(e.target.value)}
                   placeholder="Enter mobile number"
-                  className="w-full min-h-[44px] pl-10 pr-3.5 py-2.5 text-base sm:text-sm rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)]/45 text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/60 focus:outline-none focus:border-[var(--accent-primary)] transition-colors tabular-nums"
+                  className={`${inputClass} pl-10 tabular-nums`}
                 />
               </div>
             </div>
           </div>
 
-          {/* Wing & Flat Number */}
+          {/* Wing & Flat */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-[var(--text-primary)] mb-1.5">
-                Wing
+              <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                Wing <span className="text-red-500">*</span>
               </label>
               <div
                 role="group"
                 aria-label="Select Wing"
                 className="grid grid-cols-3 gap-2"
               >
-                {(["A", "B", "C"] as WingOption[]).map((w) => {
+                {availableWings.map((w) => {
                   const active = editWing === w;
                   return (
                     <button
                       key={w}
                       type="button"
-                      onClick={() => setEditWing(w)}
+                      onClick={() => {
+                        setError("");
+                        setSuccess("");
+                        setEditWing(w);
+                        setEditRoom("");
+                      }}
                       aria-pressed={active}
-                      className={`min-h-[44px] text-sm font-semibold rounded-xl border transition-all duration-150 active:scale-[0.96] cursor-pointer ${
+                      className={`min-h-[44px] text-sm font-semibold rounded-xl border transition-all duration-150 active:scale-[0.97] cursor-pointer ${
                         active
-                          ? "bg-[var(--accent-primary)] text-white border-[var(--accent-primary)] shadow-2xs"
-                          : "bg-[var(--bg-primary)]/45 text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-primary)]"
+                          ? "bg-[#2563EB] text-white border-[#2563EB] shadow-xs"
+                          : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"
                       }`}
                     >
                       Wing {w}
@@ -242,205 +407,96 @@ export default function ResidentSettingsPage() {
             <div>
               <label
                 htmlFor="settings-flat"
-                className="block text-xs font-medium text-[var(--text-primary)] mb-1.5"
+                className="block text-xs font-medium text-slate-700 mb-1.5"
               >
-                Flat Number
+                Flat / Room <span className="text-red-500">*</span>
               </label>
-              <input
-                id="settings-flat"
-                type="text"
-                required
-                value={editFlat}
-                onChange={(e) => setEditFlat(e.target.value)}
-                placeholder="e.g. 104"
-                className="w-full min-h-[44px] px-3.5 py-2.5 text-base sm:text-sm rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)]/45 text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/60 focus:outline-none focus:border-[var(--accent-primary)] transition-colors tabular-nums uppercase"
-              />
+              <div className="relative">
+                <Home className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <select
+                  id="settings-flat"
+                  required
+                  value={editRoom}
+                  onChange={(e) => setEditRoom(e.target.value)}
+                  className={`${inputClass} pl-10`}
+                >
+                  <option value="" disabled>
+                    Select flat / room
+                  </option>
+                  {availableRoomsForWing.length > 0 ? (
+                    availableRoomsForWing.map((room) => (
+                      <option key={room.id} value={room.room_number}>
+                        Flat {room.room_number} ({room.bhk})
+                      </option>
+                    ))
+                  ) : (
+                    editRoom && (
+                      <option value={editRoom}>Flat {editRoom}</option>
+                    )
+                  )}
+                </select>
+              </div>
             </div>
           </div>
 
-          {/* Profile Save Footer */}
-          <div className="pt-3 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-3">
+          {/* Owner / Rent */}
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1.5">
+              I am the <span className="text-red-500">*</span>
+            </label>
+            <div className="grid grid-cols-2 gap-3 max-w-sm">
+              {(["Owner", "Rent"] as const).map((type) => {
+                const active = editOccupancy === type;
+                return (
+                  <button
+                    key={type}
+                    type="button"
+                    onClick={() => {
+                      setError("");
+                      setSuccess("");
+                      setEditOccupancy(type);
+                    }}
+                    aria-pressed={active}
+                    className={`min-h-[44px] inline-flex items-center justify-center gap-2 text-sm font-semibold rounded-xl border transition-all duration-150 active:scale-[0.98] cursor-pointer ${
+                      active
+                        ? "bg-[#DBEAFE] text-[#1D4ED8] border-[#2563EB]"
+                        : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"
+                    }`}
+                  >
+                    <KeyRound className="w-4 h-4" />
+                    {type}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
             <button
               type="submit"
-              className="w-full sm:w-auto min-h-[42px] px-5 py-2.5 rounded-xl bg-[var(--accent-primary)] text-white text-xs sm:text-sm font-semibold shadow-2xs hover:opacity-95 active:scale-[0.98] transition-all cursor-pointer"
+              disabled={saving || loading}
+              className="w-full sm:w-auto min-h-[42px] px-5 py-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-60 text-white text-sm font-semibold shadow-xs transition-all cursor-pointer inline-flex items-center justify-center gap-2"
             >
-              Save Profile Changes
+              {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+              {saving ? "Saving..." : "Save Profile"}
             </button>
 
-            {profileSaved && (
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600">
+            {success && (
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span>Profile details updated</span>
+                <span>{success}</span>
               </span>
             )}
           </div>
         </form>
 
-        {/* Card 2: Set / Update Account Password */}
-        <form
-          onSubmit={handleSavePassword}
-          className="bg-[var(--bg-surface)] rounded-[20px] border border-[var(--border-subtle)] p-5 sm:p-6 space-y-4 shadow-2xs"
-        >
-          <div className="pb-3 border-b border-[var(--border-subtle)] flex items-start justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2">
-                <ShieldCheck
-                  className="w-4 h-4 text-[var(--accent-primary)]"
-                  strokeWidth={2}
-                />
-                <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
-                  Set Password
-                </h2>
-              </div>
-              <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-                Create or update a login password for your resident portal
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {/* New Password */}
-            <div>
-              <label
-                htmlFor="settings-new-password"
-                className="block text-xs font-medium text-[var(--text-primary)] mb-1.5"
-              >
-                New Password
-              </label>
-              <div className="relative">
-                <Lock
-                  className="w-4 h-4 text-[var(--text-secondary)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                  strokeWidth={1.75}
-                />
-                <input
-                  id="settings-new-password"
-                  type={showNewPassword ? "text" : "password"}
-                  required
-                  value={newPassword}
-                  onChange={(e) => {
-                    setNewPassword(e.target.value);
-                    if (passwordError) setPasswordError(null);
-                  }}
-                  placeholder="Min. 6 characters"
-                  autoComplete="new-password"
-                  className="w-full min-h-[44px] pl-10 pr-10 py-2.5 text-base sm:text-sm rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)]/45 text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/60 focus:outline-none focus:border-[var(--accent-primary)] transition-colors"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowNewPassword((prev) => !prev)}
-                  aria-label={
-                    showNewPassword ? "Hide new password" : "Show new password"
-                  }
-                  className="w-9 h-9 inline-flex items-center justify-center rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] absolute right-1 top-1/2 -translate-y-1/2 cursor-pointer"
-                >
-                  {showNewPassword ? (
-                    <EyeOff className="w-4 h-4" />
-                  ) : (
-                    <Eye className="w-4 h-4" />
-                  )}
-                </button>
-              </div>
-
-              {/* Password Strength Indicator */}
-              {newPassword.length > 0 && (
-                <div className="mt-2 space-y-1">
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {[1, 2, 3].map((level) => (
-                      <span
-                        key={level}
-                        className={`h-1 rounded-full transition-colors duration-200 ${
-                          strength >= level
-                            ? strength === 1
-                              ? "bg-red-500"
-                              : strength === 2
-                              ? "bg-amber-500"
-                              : "bg-emerald-500"
-                            : "bg-[var(--border-subtle)]"
-                        }`}
-                      />
-                    ))}
-                  </div>
-                  <p className="text-[11px] text-[var(--text-secondary)]">
-                    Strength:{" "}
-                    <span className="font-semibold text-[var(--text-primary)]">
-                      {strengthLabels[strength]}
-                    </span>
-                  </p>
-                </div>
-              )}
-            </div>
-
-            {/* Confirm Password */}
-            <div>
-              <label
-                htmlFor="settings-confirm-password"
-                className="block text-xs font-medium text-[var(--text-primary)] mb-1.5"
-              >
-                Confirm Password
-              </label>
-              <div className="relative">
-                <Lock
-                  className="w-4 h-4 text-[var(--text-secondary)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                  strokeWidth={1.75}
-                />
-                <input
-                  id="settings-confirm-password"
-                  type={showConfirmPassword ? "text" : "password"}
-                  required
-                  value={confirmPassword}
-                  onChange={(e) => {
-                    setConfirmPassword(e.target.value);
-                    if (passwordError) setPasswordError(null);
-                  }}
-                  placeholder="Re-enter password"
-                  autoComplete="new-password"
-                  className="w-full min-h-[44px] pl-10 pr-10 py-2.5 text-base sm:text-sm rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)]/45 text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/60 focus:outline-none focus:border-[var(--accent-primary)] transition-colors"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowConfirmPassword((prev) => !prev)}
-                  aria-label={
-                    showConfirmPassword
-                      ? "Hide confirm password"
-                      : "Show confirm password"
-                  }
-                  className="w-9 h-9 inline-flex items-center justify-center rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] absolute right-1 top-1/2 -translate-y-1/2 cursor-pointer"
-                >
-                  {showConfirmPassword ? (
-                    <EyeOff className="w-4 h-4" />
-                  ) : (
-                    <Eye className="w-4 h-4" />
-                  )}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Inline Error Feedback */}
-          {passwordError && (
-            <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-red-700">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{passwordError}</span>
-            </div>
-          )}
-
-          {/* Password Save Footer */}
-          <div className="pt-3 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-3">
-            <button
-              type="submit"
-              className="w-full sm:w-auto min-h-[42px] px-5 py-2.5 rounded-xl bg-[var(--text-primary)] text-[var(--bg-surface)] text-xs sm:text-sm font-semibold hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer"
-            >
-              Update Password
-            </button>
-
-            {passwordSaved && (
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600">
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span>Password updated successfully</span>
-              </span>
-            )}
-          </div>
-        </form>
+        <div className="flex items-center gap-2 rounded-xl bg-white border border-slate-200 px-4 py-3 text-xs text-slate-600">
+          <Building2 className="w-4 h-4 text-[#2563EB] shrink-0" />
+          <span>
+            You sign in to the resident portal with Google. No separate portal
+            password is stored.
+          </span>
+        </div>
       </div>
     </ResidentShell>
   );

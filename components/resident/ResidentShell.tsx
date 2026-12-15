@@ -15,6 +15,8 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import type { ResidentProfile } from "./types";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { PendingApprovalPanel } from "./PendingApproval";
 
 const SESSION_KEY = "resident_profile";
 
@@ -80,39 +82,149 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    fetch("/api/auth/session")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
+
+    async function loadResident() {
+      try {
+        const supabase = getSupabaseBrowserClient();
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+
         if (!active) return;
-        if (data?.user && data.user.role === "RESIDENT") {
+
+        if (session) {
+          const res = await fetch("/api/resident/profile", {
+            headers: { Authorization: `Bearer ${session.access_token}` },
+          });
+          const data = res.ok ? await res.json() : null;
+          if (!active) return;
+
+          if (res.ok && data?.user?.profile_completed && data.roomMapping?.rooms) {
+            const profile: ResidentProfile = {
+              name: data.user.name,
+              phone: data.user.phone || "",
+              wing: data.roomMapping.rooms.wing,
+              flatNumber: data.roomMapping.rooms.room_number,
+              authMethod: "Google",
+              approved: data.roomMapping.approved === true,
+              occupancyType: data.roomMapping.occupancy_type,
+              email: data.user.email,
+            };
+            setResidentSession(profile);
+            setResident(profile);
+            return;
+          }
+
+          if (!data?.user?.profile_completed) {
+            router.replace("/resident");
+            return;
+          }
+        }
+
+        // Legacy phone/password mock session (kept for existing residents).
+        const legacyRes = await fetch("/api/auth/session");
+        const legacy = legacyRes.ok ? await legacyRes.json() : null;
+        if (!active) return;
+
+        if (legacy?.user && legacy.user.role === "RESIDENT") {
           const profile: ResidentProfile = {
-            name: data.user.name,
-            phone: data.user.phone || "",
-            wing: data.user.wing || "A",
-            flatNumber: data.user.flatNumber || "101",
+            name: legacy.user.name,
+            phone: legacy.user.phone || "",
+            wing: legacy.user.wing || "A",
+            flatNumber: legacy.user.flatNumber || "101",
             authMethod: "Phone",
+            approved: true,
           };
           setResidentSession(profile);
           setResident(profile);
-        } else {
-          const localProfile = getResidentSession();
-          if (localProfile) {
-            setResident(localProfile);
-          } else {
-            router.replace("/resident");
-          }
+          return;
         }
-      })
-      .catch(() => {
-        if (active) {
+
+        const localProfile = getResidentSession();
+        if (localProfile) {
+          const normalized: ResidentProfile = {
+            ...localProfile,
+            approved:
+              typeof localProfile.approved === "boolean"
+                ? localProfile.approved
+                : true,
+          };
+          setResident(normalized);
+        } else {
+          router.replace("/resident");
+        }
+      } catch {
+        if (!active) return;
+        const localProfile = getResidentSession();
+        if (localProfile) {
+          setResident({
+            ...localProfile,
+            approved:
+              typeof localProfile.approved === "boolean"
+                ? localProfile.approved
+                : true,
+          });
+        } else {
           clearResidentSession();
           router.replace("/resident");
         }
-      });
+      }
+    }
+
+    loadResident();
     return () => {
       active = false;
     };
   }, [router]);
+
+  // While waiting for approval, poll quietly so the dashboard unlocks as soon
+  // as the admin approves the resident.
+  useEffect(() => {
+    if (!resident || resident.approved) return;
+    let active = true;
+
+    async function checkApproval() {
+      try {
+        const supabase = getSupabaseBrowserClient();
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        if (!session) return;
+
+        const res = await fetch("/api/resident/profile", {
+          headers: { Authorization: `Bearer ${session.access_token}` },
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!active) return;
+
+        if (data?.roomMapping?.rooms && data.roomMapping.approved === true) {
+          const profile: ResidentProfile = {
+            name: data.user.name,
+            phone: data.user.phone || "",
+            wing: data.roomMapping.rooms.wing,
+            flatNumber: data.roomMapping.rooms.room_number,
+            authMethod: "Google",
+            approved: true,
+            occupancyType: data.roomMapping.occupancy_type,
+            email: data.user.email,
+          };
+          setResidentSession(profile);
+          setResident(profile);
+        }
+      } catch {
+        // Ignore transient polling errors.
+      }
+    }
+
+    const timer = window.setInterval(checkApproval, 15000);
+    window.addEventListener("focus", checkApproval);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", checkApproval);
+    };
+  }, [resident]);
 
   // Lock background scroll & support Escape key when modal is open
   useEffect(() => {
@@ -132,6 +244,11 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
   }, [complainOpen]);
 
   const handleLogout = async () => {
+    try {
+      await getSupabaseBrowserClient().auth.signOut();
+    } catch {
+      // Ignore if there is no Supabase session.
+    }
     await fetch("/api/auth/session", { method: "DELETE" }).catch(() => {});
     clearResidentSession();
     router.push("/resident");
@@ -151,6 +268,14 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
   if (!resident) {
     return null;
   }
+
+  const isApproved = resident.approved === true;
+  const profileNavItem: NavItem = {
+    href: "/resident/settings",
+    label: "Profile",
+    icon: User,
+  };
+  const visibleNavItems = isApproved ? ALL_NAV_ITEMS : [profileNavItem];
 
   const isRouteActive = (href: string) =>
     pathname === href || pathname?.startsWith(`${href}/`);
@@ -260,18 +385,20 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
           </div>
 
           {/* Primary Action CTA */}
-          <button
-            type="button"
-            onClick={() => setComplainOpen(true)}
-            className="w-full min-h-[42px] px-4 py-2.5 rounded-xl bg-[var(--accent-primary)] text-white text-[13px] font-semibold inline-flex items-center justify-center gap-2 shadow-xs hover:opacity-95 active:scale-[0.98] transition-all duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer"
-          >
-            <Plus className="w-4 h-4" strokeWidth={2.25} />
-            <span>Post Complain</span>
-          </button>
+          {isApproved && (
+            <button
+              type="button"
+              onClick={() => setComplainOpen(true)}
+              className="w-full min-h-[42px] px-4 py-2.5 rounded-xl bg-[var(--accent-primary)] text-white text-[13px] font-semibold inline-flex items-center justify-center gap-2 shadow-xs hover:opacity-95 active:scale-[0.98] transition-all duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer"
+            >
+              <Plus className="w-4 h-4" strokeWidth={2.25} />
+              <span>Post Complain</span>
+            </button>
+          )}
 
           {/* Navigation Links */}
           <nav aria-label="Primary Navigation" className="space-y-1.5">
-            {ALL_NAV_ITEMS.map(renderDesktopNavItem)}
+            {visibleNavItems.map(renderDesktopNavItem)}
           </nav>
         </div>
 
@@ -333,7 +460,11 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
           key={pathname}
           className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8 pb-[calc(100px+env(safe-area-inset-bottom))] md:pb-10 animate-page-enter"
         >
-          {children}
+          {!isApproved && pathname !== "/resident/settings" ? (
+            <PendingApprovalPanel name={resident.name} />
+          ) : (
+            children
+          )}
         </main>
       </div>
 
@@ -342,28 +473,34 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
         aria-label="Mobile Primary Navigation"
         className="md:hidden fixed left-1/2 -translate-x-1/2 z-40 bottom-[calc(14px+env(safe-area-inset-bottom))] w-[calc(100%-24px)] max-w-[400px] rounded-full border border-white/12 bg-[#0F172A]/95 backdrop-blur-xl shadow-[0_14px_34px_-4px_rgba(15,23,42,0.42),inset_0_1px_0_rgba(255,255,255,0.08)] p-1.5"
       >
-        <div className="grid grid-cols-5 items-center gap-1">
-          {LEFT_NAV_ITEMS.map(renderMobileNavItem)}
+        {isApproved ? (
+          <div className="grid grid-cols-5 items-center gap-1">
+            {LEFT_NAV_ITEMS.map(renderMobileNavItem)}
 
-          {/* Primary Center CTA: Elevated Circle Post Button */}
-          <div className="flex items-center justify-center">
-            <button
-              type="button"
-              onClick={() => setComplainOpen(true)}
-              aria-label="Post Complain"
-              title="Post Complain"
-              className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-[var(--accent-primary)] text-white ring-4 ring-[#0F172A] shadow-[0_4px_14px_-2px_var(--accent-primary)] hover:opacity-95 active:scale-[0.91] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] shrink-0 cursor-pointer"
-            >
-              <Plus className="w-5 h-5" strokeWidth={2.4} />
-            </button>
+            {/* Primary Center CTA: Elevated Circle Post Button */}
+            <div className="flex items-center justify-center">
+              <button
+                type="button"
+                onClick={() => setComplainOpen(true)}
+                aria-label="Post Complain"
+                title="Post Complain"
+                className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-[var(--accent-primary)] text-white ring-4 ring-[#0F172A] shadow-[0_4px_14px_-2px_var(--accent-primary)] hover:opacity-95 active:scale-[0.91] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] shrink-0 cursor-pointer"
+              >
+                <Plus className="w-5 h-5" strokeWidth={2.4} />
+              </button>
+            </div>
+
+            {RIGHT_NAV_ITEMS.map(renderMobileNavItem)}
           </div>
-
-          {RIGHT_NAV_ITEMS.map(renderMobileNavItem)}
-        </div>
+        ) : (
+          <div className="flex items-center justify-center px-2">
+            {renderMobileNavItem(profileNavItem)}
+          </div>
+        )}
       </nav>
 
       {/* Post Complain Responsive Bottom-Sheet / Modal */}
-      {complainOpen && (
+      {isApproved && complainOpen && (
         <div
           role="dialog"
           aria-modal="true"

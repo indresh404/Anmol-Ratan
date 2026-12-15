@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "provision:super-admin": "node --experimental-strip-types scripts/provision-initial-super-admin.ts"
   },
   "dependencies": {
     "@supabase/server": "^1.10.0",

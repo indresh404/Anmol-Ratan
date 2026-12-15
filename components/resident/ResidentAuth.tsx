@@ -20,7 +20,6 @@ interface WingRoomItem {
   id: string;
   wing: string;
   room_number: string;
-  floor: number;
   bhk: string;
 }
 
@@ -92,14 +91,14 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
 
         if (
           data.user?.profile_completed &&
-          data.roomMapping?.wings_rooms?.wing &&
-          data.roomMapping?.wings_rooms?.room_number
+          data.roomMapping?.rooms?.wing &&
+          data.roomMapping?.rooms?.room_number
         ) {
           onAuthSuccess({
             name: data.user.name,
             phone: data.user.phone,
-            wing: data.roomMapping.wings_rooms.wing as WingOption,
-            flatNumber: data.roomMapping.wings_rooms.room_number,
+            wing: data.roomMapping.rooms.wing as WingOption,
+            flatNumber: data.roomMapping.rooms.room_number,
             authMethod: "Google",
           });
           return;
@@ -239,8 +238,8 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
       onAuthSuccess({
         name: data.user.name,
         phone: data.user.phone,
-        wing: data.roomMapping.wings_rooms.wing as WingOption,
-        flatNumber: data.roomMapping.wings_rooms.room_number,
+        wing: data.roomMapping.rooms.wing as WingOption,
+        flatNumber: data.roomMapping.rooms.room_number,
         authMethod: "Google",
       });
     } catch {

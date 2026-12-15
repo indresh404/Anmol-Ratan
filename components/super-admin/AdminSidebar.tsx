@@ -22,7 +22,8 @@ import {
 export const NAV_ITEMS = [
   { label: 'Overview Dashboard', href: '/super-admin/dashboard', icon: LayoutDashboard },
   { label: 'Society Members & Fees', href: '/super-admin/building-setup', icon: Building2 },
-  { label: 'Rooms, Wings & Exports', href: '/super-admin/flat-management', icon: Home },
+  { label: 'Rooms & Wings', href: '/super-admin/rooms', icon: Home },
+  { label: 'Room Allotment & Exports', href: '/super-admin/flat-management', icon: Home },
   { label: 'Maintenance & Late Penalty', href: '/super-admin/maintenance-rules', icon: FileSpreadsheet },
   { label: 'Yearly Payment Status', href: '/super-admin/financial-controls', icon: ShieldAlert },
   { label: 'Security & Backups', href: '/super-admin/system-settings', icon: Settings },

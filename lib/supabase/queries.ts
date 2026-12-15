@@ -1,7 +1,7 @@
 import { getSupabaseServerClient } from './server';
 
 export type UserType = 'SuperAdmin' | 'Admin' | 'Resident';
-export type BhkType = '1 BHK' | '2 BHK' | '3 BHK' | '4 BHK' | 'Penthouse' | 'Studio';
+export type BhkType = '1 BHK' | '2 BHK';
 export type OccupancyType = 'Owner' | 'Rent';
 
 export interface DbUser {
@@ -20,7 +20,6 @@ export interface DbWingRoom {
   id: string;
   wing: string;
   room_number: string;
-  floor: number;
   bhk: BhkType;
   created_at: string;
   updated_at: string;
@@ -34,7 +33,7 @@ export interface DbUserRoom {
   approved: boolean;
   created_at: string;
   updated_at: string;
-  wings_rooms?: DbWingRoom;
+  rooms?: DbWingRoom;
 }
 
 // ---------------------------------------------------------------------------
@@ -84,13 +83,13 @@ export async function upsertResidentFromGoogleAuth(
 }
 
 // ---------------------------------------------------------------------------
-// Table 2: wings_rooms
+// Table 2: rooms
 // ---------------------------------------------------------------------------
 
 export async function listWingsRooms(accessToken?: string): Promise<DbWingRoom[]> {
   const supabase = getSupabaseServerClient(accessToken);
   const { data, error } = await supabase
-    .from('wings_rooms')
+    .from('rooms')
     .select('*')
     .order('wing', { ascending: true })
     .order('room_number', { ascending: true });
@@ -103,19 +102,17 @@ export async function upsertWingRoom(
   params: {
     wing: string;
     room_number: string;
-    floor: number;
     bhk: BhkType;
   },
   accessToken?: string
 ): Promise<DbWingRoom> {
   const supabase = getSupabaseServerClient(accessToken);
   const { data, error } = await supabase
-    .from('wings_rooms')
+    .from('rooms')
     .upsert(
       {
         wing: params.wing.trim().toUpperCase(),
         room_number: params.room_number.trim(),
-        floor: params.floor,
         bhk: params.bhk,
         updated_at: new Date().toISOString(),
       },
@@ -130,7 +127,7 @@ export async function upsertWingRoom(
 
 export async function deleteWingRoom(id: string, accessToken?: string): Promise<void> {
   const supabase = getSupabaseServerClient(accessToken);
-  const { error } = await supabase.from('wings_rooms').delete().eq('id', id);
+  const { error } = await supabase.from('rooms').delete().eq('id', id);
   if (error) throw new Error(error.message);
 }
 
@@ -145,7 +142,7 @@ export async function getUserRoomMapping(
   const supabase = getSupabaseServerClient(accessToken);
   const { data, error } = await supabase
     .from('user_rooms')
-    .select('*, wings_rooms(*)')
+    .select('*, rooms(*)')
     .eq('user_id', userId)
     .maybeSingle();
 
@@ -167,7 +164,7 @@ export async function completeResidentProfile(
   const supabase = getSupabaseServerClient(accessToken);
 
   const { data: room, error: roomError } = await supabase
-    .from('wings_rooms')
+    .from('rooms')
     .select('*')
     .eq('wing', params.wing)
     .eq('room_number', params.room_number)
@@ -204,7 +201,7 @@ export async function completeResidentProfile(
       },
       { onConflict: 'user_id' }
     )
-    .select('*, wings_rooms(*)')
+    .select('*, rooms(*)')
     .single();
 
   if (mapError) throw new Error(mapError.message);

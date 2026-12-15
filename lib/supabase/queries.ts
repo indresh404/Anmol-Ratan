@@ -1,0 +1,214 @@
+import { getSupabaseServerClient } from './server';
+
+export type UserType = 'SuperAdmin' | 'Admin' | 'Resident';
+export type BhkType = '1 BHK' | '2 BHK' | '3 BHK' | '4 BHK' | 'Penthouse' | 'Studio';
+export type OccupancyType = 'Owner' | 'Rent';
+
+export interface DbUser {
+  id: string;
+  email: string;
+  name: string;
+  phone: string;
+  user_type: UserType;
+  profile_completed: boolean;
+  active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DbWingRoom {
+  id: string;
+  wing: string;
+  room_number: string;
+  floor: number;
+  bhk: BhkType;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DbUserRoom {
+  id: string;
+  user_id: string;
+  room_id: string;
+  occupancy_type: OccupancyType;
+  created_at: string;
+  updated_at: string;
+  wings_rooms?: DbWingRoom;
+}
+
+// ---------------------------------------------------------------------------
+// Table 1: users
+// ---------------------------------------------------------------------------
+
+export async function getUserById(id: string, accessToken?: string): Promise<DbUser | null> {
+  const supabase = getSupabaseServerClient(accessToken);
+  const { data, error } = await supabase
+    .from('users')
+    .select('*')
+    .eq('id', id)
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  return data as DbUser | null;
+}
+
+export async function upsertResidentFromGoogleAuth(
+  params: {
+    id: string;
+    email: string;
+    name?: string;
+  },
+  accessToken?: string
+): Promise<DbUser> {
+  const supabase = getSupabaseServerClient(accessToken);
+  const existing = await getUserById(params.id, accessToken);
+  if (existing) return existing;
+
+  const { data, error } = await supabase
+    .from('users')
+    .insert({
+      id: params.id,
+      email: params.email.toLowerCase(),
+      name: params.name ?? '',
+      phone: '',
+      user_type: 'Resident',
+      profile_completed: false,
+      active: true,
+    })
+    .select('*')
+    .single();
+
+  if (error) throw new Error(error.message);
+  return data as DbUser;
+}
+
+// ---------------------------------------------------------------------------
+// Table 2: wings_rooms
+// ---------------------------------------------------------------------------
+
+export async function listWingsRooms(accessToken?: string): Promise<DbWingRoom[]> {
+  const supabase = getSupabaseServerClient(accessToken);
+  const { data, error } = await supabase
+    .from('wings_rooms')
+    .select('*')
+    .order('wing', { ascending: true })
+    .order('room_number', { ascending: true });
+
+  if (error) throw new Error(error.message);
+  return (data ?? []) as DbWingRoom[];
+}
+
+export async function upsertWingRoom(
+  params: {
+    wing: string;
+    room_number: string;
+    floor: number;
+    bhk: BhkType;
+  },
+  accessToken?: string
+): Promise<DbWingRoom> {
+  const supabase = getSupabaseServerClient(accessToken);
+  const { data, error } = await supabase
+    .from('wings_rooms')
+    .upsert(
+      {
+        wing: params.wing.trim().toUpperCase(),
+        room_number: params.room_number.trim(),
+        floor: params.floor,
+        bhk: params.bhk,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'wing,room_number' }
+    )
+    .select('*')
+    .single();
+
+  if (error) throw new Error(error.message);
+  return data as DbWingRoom;
+}
+
+export async function deleteWingRoom(id: string, accessToken?: string): Promise<void> {
+  const supabase = getSupabaseServerClient(accessToken);
+  const { error } = await supabase.from('wings_rooms').delete().eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
+// ---------------------------------------------------------------------------
+// Table 3: user_rooms (maps user -> room + Owner / Rent)
+// ---------------------------------------------------------------------------
+
+export async function getUserRoomMapping(
+  userId: string,
+  accessToken?: string
+): Promise<DbUserRoom | null> {
+  const supabase = getSupabaseServerClient(accessToken);
+  const { data, error } = await supabase
+    .from('user_rooms')
+    .select('*, wings_rooms(*)')
+    .eq('user_id', userId)
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  return data as DbUserRoom | null;
+}
+
+export async function completeResidentProfile(
+  params: {
+    id: string;
+    name: string;
+    phone: string;
+    wing: string;
+    room_number: string;
+    occupancy_type: OccupancyType;
+  },
+  accessToken?: string
+): Promise<{ user: DbUser; roomMapping: DbUserRoom }> {
+  const supabase = getSupabaseServerClient(accessToken);
+
+  const { data: room, error: roomError } = await supabase
+    .from('wings_rooms')
+    .select('*')
+    .eq('wing', params.wing)
+    .eq('room_number', params.room_number)
+    .maybeSingle();
+
+  if (roomError) throw new Error(roomError.message);
+  if (!room) {
+    throw new Error(`Room ${params.wing}-${params.room_number} is not configured by SuperAdmin.`);
+  }
+
+  const { data: user, error: userError } = await supabase
+    .from('users')
+    .update({
+      name: params.name.trim(),
+      phone: params.phone.trim(),
+      profile_completed: true,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', params.id)
+    .select('*')
+    .single();
+
+  if (userError) throw new Error(userError.message);
+
+  const { data: roomMapping, error: mapError } = await supabase
+    .from('user_rooms')
+    .upsert(
+      {
+        user_id: params.id,
+        room_id: room.id,
+        occupancy_type: params.occupancy_type,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'user_id' }
+    )
+    .select('*, wings_rooms(*)')
+    .single();
+
+  if (mapError) throw new Error(mapError.message);
+
+  return {
+    user: user as DbUser,
+    roomMapping: roomMapping as DbUserRoom,
+  };
+}

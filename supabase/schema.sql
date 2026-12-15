@@ -40,17 +40,24 @@ create table if not exists public.wings_rooms (
 
 create index if not exists idx_wings_rooms_wing on public.wings_rooms (wing);
 
--- 3. User-Room Mapping Table (Maps user to room + Owner / Rent)
+-- 3. User-Room Mapping Table (Maps user to room + Owner / Rent + SuperAdmin approval)
 create table if not exists public.user_rooms (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.users (id) on delete cascade,
   room_id uuid not null references public.wings_rooms (id) on delete cascade,
   occupancy_type text not null default 'Owner'
     check (occupancy_type in ('Owner', 'Rent')),
+  approved boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint uq_user_rooms_user unique (user_id)
 );
+
+-- Grant table permissions to Supabase roles (fixes "permission denied for table users")
+grant usage on schema public to anon, authenticated;
+grant select, insert, update on public.users to authenticated;
+grant select on public.wings_rooms to anon, authenticated;
+grant select, insert, update on public.user_rooms to authenticated;
 
 create index if not exists idx_user_rooms_room_id on public.user_rooms (room_id);
 

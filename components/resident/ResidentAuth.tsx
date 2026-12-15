@@ -7,8 +7,11 @@ import {
   Phone,
   Home,
   ArrowRight,
+  ArrowLeft,
   Loader2,
   LogOut,
+  Check,
+  KeyRound,
 } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import type { ResidentProfile, WingOption } from "./types";
@@ -19,7 +22,6 @@ interface WingRoomItem {
   room_number: string;
   floor: number;
   bhk: string;
-  is_occupied: boolean;
 }
 
 interface ResidentAuthProps {
@@ -28,8 +30,17 @@ interface ResidentAuthProps {
 
 type AuthStep = "loading" | "auth" | "onboarding";
 
+const ONBOARDING_STEPS = [
+  { id: 1, label: "Full Name" },
+  { id: 2, label: "Phone Number" },
+  { id: 3, label: "Select Wing" },
+  { id: 4, label: "Select Flat" },
+  { id: 5, label: "Owner / Rent" },
+] as const;
+
 export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
   const [step, setStep] = useState<AuthStep>("loading");
+  const [wizardStep, setWizardStep] = useState(1);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -94,12 +105,11 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
           return;
         }
 
-        // Always require Name, Phone, Wing, Room selection after Google Sign-In
         setEmail(data.user?.email || session.user.email || "");
         setName(data.user?.name || session.user.user_metadata?.full_name || "");
         setPhone(data.user?.phone || "");
 
-        const uniqueWings = Array.from(new Set(rooms.map((r) => r.wing)));
+        const uniqueWings = Array.from(new Set(rooms.map((r) => r.wing))).sort();
         if (uniqueWings.length > 0) {
           const defaultWing = uniqueWings[0];
           setWing(defaultWing);
@@ -107,6 +117,7 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
           if (firstRoom) setRoomNumber(firstRoom.room_number);
         }
 
+        setWizardStep(1);
         setStep("onboarding");
       } catch {
         if (mounted) {
@@ -177,6 +188,27 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
     setStep("auth");
   };
 
+  const handleNextStep = () => {
+    setErrorMsg(null);
+    if (wizardStep === 1 && name.trim().length < 2) {
+      setErrorMsg("Please enter your full name.");
+      return;
+    }
+    if (wizardStep === 2 && phone.trim().length < 10) {
+      setErrorMsg("Please enter a valid 10-digit phone number.");
+      return;
+    }
+    if (wizardStep === 3 && !wing) {
+      setErrorMsg("Please select your wing.");
+      return;
+    }
+    if (wizardStep === 4 && !roomNumber) {
+      setErrorMsg("Please select your flat / room number.");
+      return;
+    }
+    setWizardStep((prev) => Math.min(5, prev + 1));
+  };
+
   const handleOnboardingSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmitting || !accessToken) return;
@@ -218,26 +250,28 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
     }
   };
 
+  const progressPercent = (wizardStep / ONBOARDING_STEPS.length) * 100;
+
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
-      <div className="sm:mx-auto sm:w-full sm:max-w-md px-4">
+    <div className="min-h-screen bg-slate-50 flex flex-col justify-center py-8 px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-md">
         <div className="flex justify-center">
           <div className="w-12 h-12 rounded-2xl bg-indigo-600 flex items-center justify-center shadow-lg shadow-indigo-600/20">
             <Building2 className="w-6 h-6 text-white" />
           </div>
         </div>
-        <h2 className="mt-4 text-center text-2xl font-bold tracking-tight text-slate-900">
+        <h2 className="mt-4 text-center text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
           Anmol Ratan Resident Portal
         </h2>
         <p className="mt-1.5 text-center text-sm text-slate-600">
           {step === "onboarding"
-            ? "Complete your resident profile & select your flat"
+            ? `Step ${wizardStep} of ${ONBOARDING_STEPS.length}: ${ONBOARDING_STEPS[wizardStep - 1].label}`
             : "Sign in with Google to access your society portal"}
         </p>
       </div>
 
-      <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md px-4">
-        <div className="bg-white py-8 px-6 shadow-xl shadow-slate-200/60 sm:rounded-2xl sm:px-10 border border-slate-100">
+      <div className="mt-6 mx-auto w-full max-w-md">
+        <div className="bg-white py-6 px-5 sm:py-8 sm:px-8 shadow-xl shadow-slate-200/60 rounded-2xl border border-slate-100">
           {errorMsg && (
             <div className="mb-5 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
               {errorMsg}
@@ -286,20 +320,36 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
 
               <p className="text-xs text-center text-slate-500">
                 Resident accounts use Google Sign-In. After signing in, you will
-                enter your Name, Phone Number, and select your Wing &amp; Room.
+                complete a quick 5-step registration.
               </p>
             </div>
           )}
 
           {step === "onboarding" && (
-            <form onSubmit={handleOnboardingSubmit} className="space-y-4">
+            <form onSubmit={handleOnboardingSubmit} className="space-y-5">
+              {/* Progress Bar */}
+              <div>
+                <div className="flex items-center justify-between text-xs font-medium text-slate-500 mb-1.5">
+                  <span>Registration Progress</span>
+                  <span>{Math.round(progressPercent)}%</span>
+                </div>
+                <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-indigo-600 rounded-full transition-all duration-300"
+                    style={{ width: `${progressPercent}%` }}
+                  />
+                </div>
+              </div>
+
               {email && (
-                <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-xs text-slate-600 flex items-center justify-between">
-                  <span>Signed in as <strong>{email}</strong></span>
+                <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-xs text-slate-600 flex items-center justify-between gap-2">
+                  <span className="truncate">
+                    Signed in as <strong>{email}</strong>
+                  </span>
                   <button
                     type="button"
                     onClick={handleSignOut}
-                    className="inline-flex items-center gap-1 text-slate-500 hover:text-slate-800 cursor-pointer"
+                    className="inline-flex items-center gap-1 text-slate-500 hover:text-slate-800 shrink-0 cursor-pointer"
                   >
                     <LogOut className="w-3.5 h-3.5" />
                     Switch
@@ -307,129 +357,176 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
                 </div>
               )}
 
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">
-                  Full Name *
-                </label>
-                <div className="relative">
-                  <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Enter your full name"
-                    className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">
-                  Phone Number *
-                </label>
-                <div className="relative">
-                  <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="tel"
-                    required
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="e.g. 9876543210"
-                    className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
-                </div>
-              </div>
-
-              {availableWings.length === 0 ? (
-                <div className="rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 text-sm text-amber-800">
-                  No Wings or Rooms have been configured yet by the SuperAdmin.
-                  Please contact your society administrator.
-                </div>
-              ) : (
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">
-                      Wing *
-                    </label>
-                    <select
+              {/* Step 1: Full Name */}
+              {wizardStep === 1 && (
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                    What is your Full Name? *
+                  </label>
+                  <div className="relative">
+                    <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
                       required
-                      value={wing}
-                      onChange={(e) => {
-                        const nextWing = e.target.value;
-                        setWing(nextWing);
-                        const first = wingsRooms.find((r) => r.wing === nextWing);
-                        setRoomNumber(first ? first.room_number : "");
-                      }}
-                      className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    >
-                      {availableWings.map((w) => (
-                        <option key={w} value={w}>
-                          Wing {w}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">
-                      Room / Flat *
-                    </label>
-                    <div className="relative">
-                      <Home className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      <select
-                        required
-                        value={roomNumber}
-                        onChange={(e) => setRoomNumber(e.target.value)}
-                        className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                      >
-                        {availableRoomsForWing.map((r) => (
-                          <option key={r.id} value={r.room_number}>
-                            {r.room_number} ({r.bhk})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                      autoFocus
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="Enter your full name"
+                      className="w-full pl-10 pr-3.5 py-3 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
                   </div>
                 </div>
               )}
 
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">
-                  Occupancy Type *
-                </label>
-                <div className="grid grid-cols-2 gap-3">
-                  {(["Owner", "Rent"] as const).map((type) => (
-                    <button
-                      key={type}
-                      type="button"
-                      onClick={() => setOccupancyType(type)}
-                      className={`py-2.5 px-3 rounded-xl border text-sm font-medium transition cursor-pointer ${
-                        occupancyType === type
-                          ? "border-indigo-600 bg-indigo-50 text-indigo-700"
-                          : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-                      }`}
-                    >
-                      {type}
-                    </button>
-                  ))}
+              {/* Step 2: Phone Number */}
+              {wizardStep === 2 && (
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                    What is your Phone Number? *
+                  </label>
+                  <div className="relative">
+                    <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="tel"
+                      required
+                      autoFocus
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      placeholder="e.g. 9876543210"
+                      className="w-full pl-10 pr-3.5 py-3 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
 
-              <button
-                type="submit"
-                disabled={isSubmitting || availableWings.length === 0}
-                className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm disabled:opacity-60 transition cursor-pointer"
-              >
-                {isSubmitting ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <>
-                    <span>Complete Registration</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </>
+              {/* Step 3: Wing Selection */}
+              {wizardStep === 3 && (
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-2">
+                    Select your Wing *
+                  </label>
+                  {availableWings.length === 0 ? (
+                    <div className="rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 text-sm text-amber-800">
+                      No Wings or Rooms configured yet by SuperAdmin.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-3 gap-2.5">
+                      {availableWings.map((w) => (
+                        <button
+                          key={w}
+                          type="button"
+                          onClick={() => {
+                            setWing(w);
+                            const first = wingsRooms.find((r) => r.wing === w);
+                            setRoomNumber(first ? first.room_number : "");
+                          }}
+                          className={`py-3 px-3 rounded-xl border text-sm font-semibold transition cursor-pointer ${
+                            wing === w
+                              ? "border-indigo-600 bg-indigo-50 text-indigo-700"
+                              : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                          }`}
+                        >
+                          Wing {w}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Step 4: Flat / Room Selection */}
+              {wizardStep === 4 && (
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                    Select your Flat / Room in Wing {wing} *
+                  </label>
+                  <div className="relative">
+                    <Home className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <select
+                      required
+                      value={roomNumber}
+                      onChange={(e) => setRoomNumber(e.target.value)}
+                      className="w-full pl-10 pr-3.5 py-3 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    >
+                      {availableRoomsForWing.map((r) => (
+                        <option key={r.id} value={r.room_number}>
+                          Flat {r.room_number} ({r.bhk})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              )}
+
+              {/* Step 5: Owner or Rent */}
+              {wizardStep === 5 && (
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-2">
+                    Are you the Owner or on Rent? *
+                  </label>
+                  <div className="grid grid-cols-2 gap-3">
+                    {(["Owner", "Rent"] as const).map((type) => (
+                      <button
+                        key={type}
+                        type="button"
+                        onClick={() => setOccupancyType(type)}
+                        className={`flex items-center justify-center gap-2 py-3 px-3 rounded-xl border text-sm font-semibold transition cursor-pointer ${
+                          occupancyType === type
+                            ? "border-indigo-600 bg-indigo-50 text-indigo-700"
+                            : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                        }`}
+                      >
+                        <KeyRound className="w-4 h-4" />
+                        {type}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Navigation Buttons */}
+              <div className="flex items-center gap-3 pt-2">
+                {wizardStep > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setErrorMsg(null);
+                      setWizardStep((prev) => Math.max(1, prev - 1));
+                    }}
+                    className="flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50 transition cursor-pointer"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                    Back
+                  </button>
                 )}
-              </button>
+
+                {wizardStep < ONBOARDING_STEPS.length ? (
+                  <button
+                    type="button"
+                    onClick={handleNextStep}
+                    disabled={wizardStep === 3 && availableWings.length === 0}
+                    className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm disabled:opacity-60 transition cursor-pointer"
+                  >
+                    <span>Next</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    disabled={isSubmitting || availableWings.length === 0}
+                    className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm disabled:opacity-60 transition cursor-pointer"
+                  >
+                    {isSubmitting ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <>
+                        <Check className="w-4 h-4" />
+                        <span>Finish &amp; Go to Dashboard</span>
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
             </form>
           )}
         </div>

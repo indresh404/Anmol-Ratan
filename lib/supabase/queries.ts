@@ -31,6 +31,7 @@ export interface DbUserRoom {
   user_id: string;
   room_id: string;
   occupancy_type: OccupancyType;
+  approved: boolean;
   created_at: string;
   updated_at: string;
   wings_rooms?: DbWingRoom;
@@ -198,6 +199,7 @@ export async function completeResidentProfile(
         user_id: params.id,
         room_id: room.id,
         occupancy_type: params.occupancy_type,
+        approved: false,
         updated_at: new Date().toISOString(),
       },
       { onConflict: 'user_id' }

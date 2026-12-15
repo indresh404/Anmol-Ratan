@@ -3400,6 +3400,124 @@
   ],
   "auditLogs": [
     {
+      "userId": "75302957-31ca-4cde-a316-662e5ded80ba",
+      "actor": "talktous.at.damusia@gmail.com",
+      "role": "SUPER_ADMIN",
+      "action": "MFA_VERIFIED",
+      "module": "AUTH",
+      "relatedRecordId": "75302957-31ca-4cde-a316-662e5ded80ba",
+      "previousValue": null,
+      "newValue": {
+        "factorType": "totp",
+        "factorId": "b0f3f57a-3aa5-45a5-a44e-e5bb0ebf5927",
+        "aal": "aal2",
+        "ip": "::1",
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "reason": "Authentication event: MFA_VERIFIED",
+      "id": "LOG-0033",
+      "timestamp": "2026-12-15T14:51:15.252Z",
+      "referenceId": "REF-7094E376"
+    },
+    {
+      "userId": "75302957-31ca-4cde-a316-662e5ded80ba",
+      "actor": "talktous.at.damusia@gmail.com",
+      "role": "SUPER_ADMIN",
+      "action": "MFA_ENROLLED",
+      "module": "AUTH",
+      "relatedRecordId": "75302957-31ca-4cde-a316-662e5ded80ba",
+      "previousValue": null,
+      "newValue": {
+        "factorType": "totp",
+        "factorId": "b0f3f57a-3aa5-45a5-a44e-e5bb0ebf5927",
+        "ip": "::1",
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "reason": "Authentication event: MFA_ENROLLED",
+      "id": "LOG-0032",
+      "timestamp": "2026-12-15T14:51:14.330Z",
+      "referenceId": "REF-A75981F7"
+    },
+    {
+      "userId": "75302957-31ca-4cde-a316-662e5ded80ba",
+      "actor": "talktous.at.damusia@gmail.com",
+      "role": "SUPER_ADMIN",
+      "action": "MFA_CHALLENGE_CREATED",
+      "module": "AUTH",
+      "relatedRecordId": "75302957-31ca-4cde-a316-662e5ded80ba",
+      "previousValue": null,
+      "newValue": {
+        "factorId": "b0f3f57a-3aa5-45a5-a44e-e5bb0ebf5927",
+        "factorStatus": "unverified",
+        "ip": "::1",
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "reason": "Authentication event: MFA_CHALLENGE_CREATED",
+      "id": "LOG-0031",
+      "timestamp": "2026-12-15T14:51:10.301Z",
+      "referenceId": "REF-0807D0DE"
+    },
+    {
+      "userId": "75302957-31ca-4cde-a316-662e5ded80ba",
+      "actor": "talktous.at.damusia@gmail.com",
+      "role": "SUPER_ADMIN",
+      "action": "MFA_ENROLL_STARTED",
+      "module": "AUTH",
+      "relatedRecordId": "75302957-31ca-4cde-a316-662e5ded80ba",
+      "previousValue": null,
+      "newValue": {
+        "factorType": "totp",
+        "factorId": "b0f3f57a-3aa5-45a5-a44e-e5bb0ebf5927",
+        "ip": "::1",
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "reason": "Authentication event: MFA_ENROLL_STARTED",
+      "id": "LOG-0030",
+      "timestamp": "2026-12-15T14:50:33.125Z",
+      "referenceId": "REF-AB66FA11"
+    },
+    {
+      "userId": "75302957-31ca-4cde-a316-662e5ded80ba",
+      "actor": "talktous.at.damusia@gmail.com",
+      "role": "SUPER_ADMIN",
+      "action": "LOGIN_SUCCESS",
+      "module": "AUTH",
+      "relatedRecordId": "75302957-31ca-4cde-a316-662e5ded80ba",
+      "previousValue": null,
+      "newValue": {
+        "method": "password",
+        "invitationLinked": false,
+        "currentLevel": "aal1",
+        "mfaRequired": false,
+        "next": "/super-admin/auth/setup-mfa",
+        "ip": "::1",
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "reason": "Authentication event: LOGIN_SUCCESS",
+      "id": "LOG-0029",
+      "timestamp": "2026-12-15T14:50:26.038Z",
+      "referenceId": "REF-64407A96"
+    },
+    {
+      "userId": "AUTH",
+      "actor": "System",
+      "role": "SUPER_ADMIN",
+      "action": "ACCESS_DENIED",
+      "module": "AUTH",
+      "relatedRecordId": "talktous.at.damusia@gmail.com",
+      "previousValue": null,
+      "newValue": {
+        "flow": "check_email",
+        "reason": "email_not_authorized",
+        "ip": "::1",
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "reason": "Authentication event: ACCESS_DENIED",
+      "id": "LOG-0028",
+      "timestamp": "2026-12-15T14:49:30.357Z",
+      "referenceId": "REF-B21C1216"
+    },
+    {
       "userId": "7f770575-3d02-4b28-8dc1-c93107896f1e",
       "actor": "System",
       "role": "SUPER_ADMIN",

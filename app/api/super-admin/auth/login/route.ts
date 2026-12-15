@@ -91,8 +91,10 @@ export async function POST(req: Request) {
     const isActiveSuperAdmin =
       profile?.user_type === 'SuperAdmin' && profile?.active === true;
 
-    // Defense in depth: the account must also have an accepted Super Admin
-    // invitation linked to this exact auth user id.
+    // The protected public.users role (active SuperAdmin) is the source of
+    // truth. Manually created Supabase Auth users with a password may not have
+    // an invitation row, so an ACCEPTED invitation is recorded when present
+    // for audit purposes but is not required to block a valid active role.
     let hasAcceptedInvitation = false;
     if (isActiveSuperAdmin) {
       const { data: invitation, error: invitationError } = await admin
@@ -113,7 +115,7 @@ export async function POST(req: Request) {
       hasAcceptedInvitation = Boolean(invitation);
     }
 
-    if (!isActiveSuperAdmin || !hasAcceptedInvitation) {
+    if (!isActiveSuperAdmin) {
       await supabase.auth.signOut({ scope: 'local' }).catch(() => null);
       await recordAuthEvent({
         eventType: 'LOGIN_DENIED',
@@ -122,7 +124,7 @@ export async function POST(req: Request) {
         ip,
         userAgent,
         metadata: {
-          reason: !isActiveSuperAdmin ? 'not_active_super_admin' : 'no_accepted_invitation',
+          reason: 'not_active_super_admin',
           role: profile?.user_type ?? null,
           active: profile?.active ?? null,
         },
@@ -158,6 +160,7 @@ export async function POST(req: Request) {
       userAgent,
       metadata: {
         method: 'password',
+        invitationLinked: hasAcceptedInvitation,
         currentLevel,
         mfaRequired: hasVerifiedTotp,
         next,

@@ -6,9 +6,12 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "provision:super-admin": "node --experimental-strip-types scripts/provision-initial-super-admin.ts"
   },
   "dependencies": {
+    "@supabase/server": "^1.10.0",
+    "@supabase/supabase-js": "^2.120.0",
     "lucide-react": "^1.91.0",
     "next": "16.5.1",
     "react": "19.3.1",

@@ -1,168 +1,300 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Building2,
-  Lock,
   User,
   Phone,
   Home,
-  Eye,
-  EyeOff,
   ArrowRight,
   ArrowLeft,
   Loader2,
+  LogOut,
+  Check,
+  KeyRound,
 } from "lucide-react";
-import type { AuthMethod, ResidentProfile, WingOption } from "./types";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import type { ResidentProfile, WingOption } from "./types";
+
+interface WingRoomItem {
+  id: string;
+  wing: string;
+  room_number: string;
+  bhk: string;
+}
 
 interface ResidentAuthProps {
   onAuthSuccess: (profile: ResidentProfile) => void;
 }
 
-type AuthStep = "auth" | "onboarding";
-type AuthMode = "login" | "register";
+type AuthStep = "loading" | "auth" | "onboarding";
+
+const ONBOARDING_STEPS = [
+  { id: 1, label: "Full Name" },
+  { id: 2, label: "Phone Number" },
+  { id: 3, label: "Select Wing" },
+  { id: 4, label: "Select Flat" },
+  { id: 5, label: "Owner / Rent" },
+] as const;
 
 export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
-  const [step, setStep] = useState<AuthStep>("auth");
-  const [mode, setMode] = useState<AuthMode>("login");
-
+  const [step, setStep] = useState<AuthStep>("loading");
+  const [wizardStep, setWizardStep] = useState(1);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const [authMethod, setAuthMethod] = useState<AuthMethod>("Phone");
+  const [accessToken, setAccessToken] = useState<string | null>(null);
+  const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
-  const [password, setPassword] = useState("");
-  const [wing, setWing] = useState<WingOption>("A");
-  const [flatNumber, setFlatNumber] = useState("");
+  const [wing, setWing] = useState("");
+  const [roomNumber, setRoomNumber] = useState("");
+  const [occupancyType, setOccupancyType] = useState<"Owner" | "Rent">("Owner");
+  const [wingsRooms, setWingsRooms] = useState<WingRoomItem[]>([]);
 
-  const handleGoogleSignIn = () => {
-    if (isGoogleLoading || isSubmitting) return;
-    setIsGoogleLoading(true);
-    setAuthMethod("Google");
+  useEffect(() => {
+    let mounted = true;
+    const supabase = getSupabaseBrowserClient();
 
-    setTimeout(() => {
-      setIsGoogleLoading(false);
-      setStep("onboarding");
-    }, 1200);
-  };
+    async function syncSession() {
+      try {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
 
-  const handlePhoneAuthSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+        if (!mounted) return;
+
+        if (!session) {
+          setStep("auth");
+          return;
+        }
+
+        setAccessToken(session.access_token);
+        const res = await fetch("/api/resident/profile", {
+          headers: {
+            Authorization: `Bearer ${session.access_token}`,
+          },
+        });
+        const data = await res.json();
+
+        if (!mounted) return;
+
+        if (!res.ok) {
+          setErrorMsg(data.error || "Failed to load resident profile.");
+          setStep("auth");
+          return;
+        }
+
+        const rooms: WingRoomItem[] = data.wingsRooms ?? [];
+        setWingsRooms(rooms);
+
+        if (
+          data.user?.profile_completed &&
+          data.roomMapping?.rooms?.wing &&
+          data.roomMapping?.rooms?.room_number
+        ) {
+          onAuthSuccess({
+            name: data.user.name,
+            phone: data.user.phone,
+            wing: data.roomMapping.rooms.wing as WingOption,
+            flatNumber: data.roomMapping.rooms.room_number,
+            authMethod: "Google",
+          });
+          return;
+        }
+
+        setEmail(data.user?.email || session.user.email || "");
+        setName(data.user?.name || session.user.user_metadata?.full_name || "");
+        setPhone(data.user?.phone || "");
+
+        const uniqueWings = Array.from(new Set(rooms.map((r) => r.wing))).sort();
+        if (uniqueWings.length > 0) {
+          const defaultWing = uniqueWings[0];
+          setWing(defaultWing);
+          const firstRoom = rooms.find((r) => r.wing === defaultWing);
+          if (firstRoom) setRoomNumber(firstRoom.room_number);
+        }
+
+        setWizardStep(1);
+        setStep("onboarding");
+      } catch {
+        if (mounted) {
+          setErrorMsg("Unable to verify Google session.");
+          setStep("auth");
+        }
+      }
+    }
+
+    syncSession();
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session) {
+        syncSession();
+      } else if (mounted) {
+        setAccessToken(null);
+        setStep("auth");
+      }
+    });
+
+    return () => {
+      mounted = false;
+      subscription.unsubscribe();
+    };
+  }, [onAuthSuccess]);
+
+  const availableWings = useMemo(
+    () => Array.from(new Set(wingsRooms.map((r) => r.wing))).sort(),
+    [wingsRooms]
+  );
+
+  const availableRoomsForWing = useMemo(
+    () => wingsRooms.filter((r) => r.wing === wing),
+    [wingsRooms, wing]
+  );
+
+  const handleGoogleSignIn = async () => {
     if (isGoogleLoading || isSubmitting) return;
     setErrorMsg(null);
-    setAuthMethod("Phone");
+    setIsGoogleLoading(true);
+    try {
+      const supabase = getSupabaseBrowserClient();
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: `${window.location.origin}/resident`,
+          queryParams: {
+            prompt: "select_account",
+          },
+        },
+      });
+      if (error) {
+        setErrorMsg(error.message);
+        setIsGoogleLoading(false);
+      }
+    } catch {
+      setErrorMsg("Failed to start Google sign-in.");
+      setIsGoogleLoading(false);
+    }
+  };
 
-    if (mode === "register") {
-      setStep("onboarding");
+  const handleSignOut = async () => {
+    const supabase = getSupabaseBrowserClient();
+    await supabase.auth.signOut();
+    setAccessToken(null);
+    setStep("auth");
+  };
+
+  const handleNextStep = () => {
+    setErrorMsg(null);
+    if (wizardStep === 1 && name.trim().length < 2) {
+      setErrorMsg("Please enter your full name.");
       return;
     }
-
-    setIsSubmitting(true);
-    try {
-      const res = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          identifier: phone.trim(),
-          password,
-          rememberMe,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setErrorMsg(data.error || "Invalid credentials.");
-        return;
-      }
-      onAuthSuccess({
-        name: data.user.name,
-        phone: data.user.phone || phone.trim(),
-        wing: data.user.wing || "A",
-        flatNumber: data.user.flatNumber || "101",
-        authMethod: "Phone",
-      });
-    } catch {
-      setErrorMsg("Unable to sign in. Please try again.");
-    } finally {
-      setIsSubmitting(false);
+    if (wizardStep === 2 && phone.trim().length < 10) {
+      setErrorMsg("Please enter a valid 10-digit phone number.");
+      return;
     }
+    if (wizardStep === 3 && !wing) {
+      setErrorMsg("Please select your wing.");
+      return;
+    }
+    if (wizardStep === 4 && !roomNumber) {
+      setErrorMsg("Please select your flat / room number.");
+      return;
+    }
+    setWizardStep((prev) => Math.min(5, prev + 1));
   };
 
   const handleOnboardingSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSubmitting) return;
+    if (isSubmitting || !accessToken) return;
     setErrorMsg(null);
     setIsSubmitting(true);
 
     try {
-      const res = await fetch("/api/auth/register", {
+      const res = await fetch("/api/resident/profile", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
         body: JSON.stringify({
           name: name.trim(),
           phone: phone.trim(),
-          password: password || "Resident@123",
           wing,
-          flatNumber: flatNumber.trim().toUpperCase(),
-          rememberMe,
+          room_number: roomNumber,
+          occupancy_type: occupancyType,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
-        setErrorMsg(data.error || "Registration failed.");
+        setErrorMsg(data.error || "Failed to save resident profile.");
         return;
       }
+
       onAuthSuccess({
         name: data.user.name,
         phone: data.user.phone,
-        wing: data.user.wing,
-        flatNumber: data.user.flatNumber,
-        authMethod,
+        wing: data.roomMapping.rooms.wing as WingOption,
+        flatNumber: data.roomMapping.rooms.room_number,
+        authMethod: "Google",
       });
     } catch {
-      setErrorMsg("Unable to complete registration.");
+      setErrorMsg("Unable to complete registration. Please try again.");
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  return (
-    <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-4 sm:p-6">
-      <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8">
-        {/* Brand Header */}
-        <div className="flex flex-col items-center text-center mb-6">
-          <div className="w-12 h-12 rounded-xl bg-blue-600 text-white flex items-center justify-center mb-3 shadow-xs">
-            <Building2 className="w-6 h-6" />
-          </div>
-          <h1 className="text-xl font-bold text-slate-900">
-            {step === "auth" ? "Resident Portal" : "Complete Your Profile"}
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            {step === "auth"
-              ? "Sign in to view and manage your flat maintenance"
-              : "Enter your flat details to continue to your dashboard"}
-          </p>
-        </div>
+  const progressPercent = (wizardStep / ONBOARDING_STEPS.length) * 100;
 
-        {step === "auth" ? (
-          <div className="space-y-5">
-            {/* Option 1: Google Sign-In */}
-            <button
-              type="button"
-              onClick={handleGoogleSignIn}
-              disabled={isGoogleLoading || isSubmitting}
-              className="w-full flex items-center justify-center gap-3 px-4 py-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-700 font-medium text-sm transition-colors disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
-            >
-              {isGoogleLoading ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
-                  <span>Signing in with Google...</span>
-                </>
-              ) : (
-                <>
+  return (
+    <div className="min-h-screen bg-slate-50 flex flex-col justify-center py-8 px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-md">
+        <div className="flex justify-center">
+          <div className="w-12 h-12 rounded-2xl bg-indigo-600 flex items-center justify-center shadow-lg shadow-indigo-600/20">
+            <Building2 className="w-6 h-6 text-white" />
+          </div>
+        </div>
+        <h2 className="mt-4 text-center text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
+          Anmol Ratan Resident Portal
+        </h2>
+        <p className="mt-1.5 text-center text-sm text-slate-600">
+          {step === "onboarding"
+            ? `Step ${wizardStep} of ${ONBOARDING_STEPS.length}: ${ONBOARDING_STEPS[wizardStep - 1].label}`
+            : "Sign in with Google to access your society portal"}
+        </p>
+      </div>
+
+      <div className="mt-6 mx-auto w-full max-w-md">
+        <div className="bg-white py-6 px-5 sm:py-8 sm:px-8 shadow-xl shadow-slate-200/60 rounded-2xl border border-slate-100">
+          {errorMsg && (
+            <div className="mb-5 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
+              {errorMsg}
+            </div>
+          )}
+
+          {step === "loading" && (
+            <div className="flex flex-col items-center justify-center py-10 gap-3">
+              <Loader2 className="w-6 h-6 animate-spin text-indigo-600" />
+              <p className="text-sm text-slate-500">Checking your session...</p>
+            </div>
+          )}
+
+          {step === "auth" && (
+            <div className="space-y-5">
+              <button
+                type="button"
+                onClick={handleGoogleSignIn}
+                disabled={isGoogleLoading}
+                className="w-full flex items-center justify-center gap-3 px-4 py-3 border border-slate-300 rounded-xl shadow-sm bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-60 transition cursor-pointer"
+              >
+                {isGoogleLoading ? (
+                  <Loader2 className="w-5 h-5 animate-spin text-indigo-600" />
+                ) : (
                   <svg className="w-5 h-5" viewBox="0 0 24 24" aria-hidden="true">
                     <path
                       fill="#4285F4"
@@ -181,270 +313,222 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
                       d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
                     />
                   </svg>
-                  <span>Continue with Google</span>
-                </>
-              )}
-            </button>
-
-            {/* Divider */}
-            <div className="relative flex items-center py-1">
-              <div className="flex-grow border-t border-slate-200" />
-              <span className="shrink-0 mx-3 text-xs font-medium text-slate-400 uppercase">
-                or use phone number
-              </span>
-              <div className="flex-grow border-t border-slate-200" />
-            </div>
-
-            {/* Option 2: Phone + Password (Sign In / Register) */}
-            <div className="grid grid-cols-2 p-1 bg-slate-100 rounded-xl">
-              <button
-                type="button"
-                onClick={() => setMode("login")}
-                className={`py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
-                  mode === "login"
-                    ? "bg-white text-slate-900 shadow-xs"
-                    : "text-slate-500 hover:text-slate-700"
-                }`}
-              >
-                Sign In
+                )}
+                <span>Continue with Google</span>
               </button>
-              <button
-                type="button"
-                onClick={() => setMode("register")}
-                className={`py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
-                  mode === "register"
-                    ? "bg-white text-slate-900 shadow-xs"
-                    : "text-slate-500 hover:text-slate-700"
-                }`}
-              >
-                Register
-              </button>
-            </div>
 
-            <form onSubmit={handlePhoneAuthSubmit} className="space-y-4">
+              <p className="text-xs text-center text-slate-500">
+                Resident accounts use Google Sign-In. After signing in, you will
+                complete a quick 5-step registration.
+              </p>
+            </div>
+          )}
+
+          {step === "onboarding" && (
+            <form onSubmit={handleOnboardingSubmit} className="space-y-5">
+              {/* Progress Bar */}
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                  Phone Number
-                </label>
-                <div className="relative">
-                  <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="tel"
-                    required
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="Enter 10-digit phone number"
-                    className="w-full pl-10 pr-4 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 text-slate-900 placeholder:text-slate-400"
+                <div className="flex items-center justify-between text-xs font-medium text-slate-500 mb-1.5">
+                  <span>Registration Progress</span>
+                  <span>{Math.round(progressPercent)}%</span>
+                </div>
+                <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-indigo-600 rounded-full transition-all duration-300"
+                    style={{ width: `${progressPercent}%` }}
                   />
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                  {mode === "register" ? "Set Password" : "Password"}
-                </label>
-                <div className="relative">
-                  <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type={showPassword ? "text" : "password"}
-                    required
-                    minLength={6}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder={
-                      mode === "register"
-                        ? "Create a password (min 6 chars)"
-                        : "Enter your password"
-                    }
-                    className="w-full pl-10 pr-10 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 text-slate-900 placeholder:text-slate-400"
-                  />
+              {email && (
+                <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-xs text-slate-600 flex items-center justify-between gap-2">
+                  <span className="truncate">
+                    Signed in as <strong>{email}</strong>
+                  </span>
                   <button
                     type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    aria-label={showPassword ? "Hide password" : "Show password"}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                    onClick={handleSignOut}
+                    className="inline-flex items-center gap-1 text-slate-500 hover:text-slate-800 shrink-0 cursor-pointer"
                   >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    <LogOut className="w-3.5 h-3.5" />
+                    Switch
                   </button>
                 </div>
-              </div>
-
-              {errorMsg && (
-                <p className="text-xs font-medium text-red-600 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2">
-                  {errorMsg}
-                </p>
               )}
 
-              <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                  className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                />
-                <span>Remember me</span>
-              </label>
+              {/* Step 1: Full Name */}
+              {wizardStep === 1 && (
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                    What is your Full Name? *
+                  </label>
+                  <div className="relative">
+                    <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      required
+                      autoFocus
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="Enter your full name"
+                      className="w-full pl-10 pr-3.5 py-3 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+                </div>
+              )}
 
-              <button
-                type="submit"
-                disabled={isSubmitting || isGoogleLoading}
-                className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition-colors disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
-              >
-                {isSubmitting ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>{mode === "register" ? "Creating account..." : "Signing in..."}</span>
-                  </>
-                ) : (
-                  <>
-                    <span>{mode === "register" ? "Continue" : "Sign In"}</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </>
-                )}
-              </button>
-            </form>
+              {/* Step 2: Phone Number */}
+              {wizardStep === 2 && (
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                    What is your Phone Number? *
+                  </label>
+                  <div className="relative">
+                    <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="tel"
+                      required
+                      autoFocus
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      placeholder="e.g. 9876543210"
+                      className="w-full pl-10 pr-3.5 py-3 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+                </div>
+              )}
 
-            <div className="pt-1 text-center">
-              <button
-                type="button"
-                onClick={() =>
-                  onAuthSuccess({
-                    name: "Resident",
-                    phone: "9876543210",
-                    wing: "A",
-                    flatNumber: "101",
-                    authMethod: "Phone",
-                  })
-                }
-                className="text-xs font-medium text-slate-500 hover:text-slate-800 underline underline-offset-4 transition-colors cursor-pointer"
-              >
-                Skip for now
-              </button>
-            </div>
-          </div>
-        ) : (
-          /* Onboarding Step: Name, Phone Number, Wing (A/B/C), Flat Number */
-          <form onSubmit={handleOnboardingSubmit} className="space-y-4">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                Full Name
-              </label>
-              <div className="relative">
-                <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Enter your full name"
-                  className="w-full pl-10 pr-4 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 text-slate-900 placeholder:text-slate-400"
-                />
-              </div>
-            </div>
+              {/* Step 3: Wing Selection */}
+              {wizardStep === 3 && (
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-2">
+                    Select your Wing *
+                  </label>
+                  {availableWings.length === 0 ? (
+                    <div className="rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 text-sm text-amber-800">
+                      No Wings or Rooms configured yet by SuperAdmin.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-3 gap-2.5">
+                      {availableWings.map((w) => (
+                        <button
+                          key={w}
+                          type="button"
+                          onClick={() => {
+                            setWing(w);
+                            const first = wingsRooms.find((r) => r.wing === w);
+                            setRoomNumber(first ? first.room_number : "");
+                          }}
+                          className={`py-3 px-3 rounded-xl border text-sm font-semibold transition cursor-pointer ${
+                            wing === w
+                              ? "border-indigo-600 bg-indigo-50 text-indigo-700"
+                              : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                          }`}
+                        >
+                          Wing {w}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
 
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                Phone Number
-              </label>
-              <div className="relative">
-                <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="tel"
-                  required
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="Enter your phone number"
-                  className="w-full pl-10 pr-4 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 text-slate-900 placeholder:text-slate-400"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                  Wing
-                </label>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {(["A", "B", "C"] as WingOption[]).map((w) => (
-                    <button
-                      key={w}
-                      type="button"
-                      onClick={() => setWing(w)}
-                      className={`py-2.5 text-sm font-semibold rounded-xl border transition-colors cursor-pointer ${
-                        wing === w
-                          ? "bg-blue-600 text-white border-blue-600"
-                          : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
-                      }`}
+              {/* Step 4: Flat / Room Selection */}
+              {wizardStep === 4 && (
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                    Select your Flat / Room in Wing {wing} *
+                  </label>
+                  <div className="relative">
+                    <Home className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <select
+                      required
+                      value={roomNumber}
+                      onChange={(e) => setRoomNumber(e.target.value)}
+                      className="w-full pl-10 pr-3.5 py-3 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     >
-                      {w}
-                    </button>
-                  ))}
+                      {availableRoomsForWing.map((r) => (
+                        <option key={r.id} value={r.room_number}>
+                          Flat {r.room_number} ({r.bhk})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                  Flat Number
-                </label>
-                <div className="relative">
-                  <Home className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    required
-                    value={flatNumber}
-                    onChange={(e) => setFlatNumber(e.target.value)}
-                    placeholder="e.g. 402"
-                    className="w-full pl-10 pr-3 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 text-slate-900 placeholder:text-slate-400"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setStep("auth")}
-                className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-sm font-medium transition-colors cursor-pointer"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                Back
-              </button>
-              {errorMsg && (
-                <p className="text-xs font-medium text-red-600 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2">
-                  {errorMsg}
-                </p>
               )}
 
-              <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                  className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                />
-                <span>Remember me</span>
-              </label>
+              {/* Step 5: Owner or Rent */}
+              {wizardStep === 5 && (
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-2">
+                    Are you the Owner or on Rent? *
+                  </label>
+                  <div className="grid grid-cols-2 gap-3">
+                    {(["Owner", "Rent"] as const).map((type) => (
+                      <button
+                        key={type}
+                        type="button"
+                        onClick={() => setOccupancyType(type)}
+                        className={`flex items-center justify-center gap-2 py-3 px-3 rounded-xl border text-sm font-semibold transition cursor-pointer ${
+                          occupancyType === type
+                            ? "border-indigo-600 bg-indigo-50 text-indigo-700"
+                            : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                        }`}
+                      >
+                        <KeyRound className="w-4 h-4" />
+                        {type}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition-colors disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
-              >
-                {isSubmitting ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Saving...</span>
-                  </>
-                ) : (
-                  <>
-                    <span>Go to Dashboard</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </>
+              {/* Navigation Buttons */}
+              <div className="flex items-center gap-3 pt-2">
+                {wizardStep > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setErrorMsg(null);
+                      setWizardStep((prev) => Math.max(1, prev - 1));
+                    }}
+                    className="flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50 transition cursor-pointer"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                    Back
+                  </button>
                 )}
-              </button>
-            </div>
-          </form>
-        )}
+
+                {wizardStep < ONBOARDING_STEPS.length ? (
+                  <button
+                    type="button"
+                    onClick={handleNextStep}
+                    disabled={wizardStep === 3 && availableWings.length === 0}
+                    className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm disabled:opacity-60 transition cursor-pointer"
+                  >
+                    <span>Next</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    disabled={isSubmitting || availableWings.length === 0}
+                    className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm disabled:opacity-60 transition cursor-pointer"
+                  >
+                    {isSubmitting ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <>
+                        <Check className="w-4 h-4" />
+                        <span>Finish &amp; Go to Dashboard</span>
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
+            </form>
+          )}
+        </div>
       </div>
     </div>
   );

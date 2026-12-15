@@ -217,15 +217,20 @@ export async function createSuperAdminInvitation(params: {
   }
 
   if (!profile) {
-    const { error: insertError } = await admin.from('users').insert({
-      id: authUserId,
-      email,
-      name: name || email,
-      user_type: 'SuperAdmin',
-      profile_completed: true,
-      active: false,
-    });
-    if (insertError) throw new Error(insertError.message);
+    // The auth.users insert trigger may already have created a default
+    // Resident row, so upsert promotes that row to inactive SuperAdmin.
+    const { error: upsertError } = await admin.from('users').upsert(
+      {
+        id: authUserId,
+        email,
+        name: name || email,
+        user_type: 'SuperAdmin',
+        profile_completed: true,
+        active: false,
+      },
+      { onConflict: 'id' }
+    );
+    if (upsertError) throw new Error(upsertError.message);
   } else if (name && name !== (profile.name || '')) {
     const { error: updateError } = await admin
       .from('users')

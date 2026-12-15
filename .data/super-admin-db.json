@@ -3400,6 +3400,81 @@
   ],
   "auditLogs": [
     {
+      "userId": "7f770575-3d02-4b28-8dc1-c93107896f1e",
+      "actor": "System",
+      "role": "SUPER_ADMIN",
+      "action": "LOGIN_DENIED",
+      "module": "AUTH",
+      "relatedRecordId": "7f770575-3d02-4b28-8dc1-c93107896f1e",
+      "previousValue": null,
+      "newValue": {
+        "reason": "no_accepted_invitation",
+        "role": "SuperAdmin",
+        "active": true,
+        "ip": "::1",
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "reason": "Authentication event: LOGIN_DENIED",
+      "id": "LOG-0027",
+      "timestamp": "2026-12-15T14:46:25.617Z",
+      "referenceId": "REF-CB0465BA"
+    },
+    {
+      "userId": "AUTH",
+      "actor": "System",
+      "role": "SUPER_ADMIN",
+      "action": "LOGIN_FAILED",
+      "module": "AUTH",
+      "relatedRecordId": "talktous.at.damusia@gmail.com",
+      "previousValue": null,
+      "newValue": {
+        "reason": "invalid_credentials",
+        "ip": "::1",
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "reason": "Authentication event: LOGIN_FAILED",
+      "id": "LOG-0026",
+      "timestamp": "2026-12-15T14:46:17.121Z",
+      "referenceId": "REF-4C86C9D0"
+    },
+    {
+      "userId": "AUTH",
+      "actor": "System",
+      "role": "SUPER_ADMIN",
+      "action": "LOGIN_FAILED",
+      "module": "AUTH",
+      "relatedRecordId": "talktous.at.damusia@gmail.com",
+      "previousValue": null,
+      "newValue": {
+        "reason": "invalid_credentials",
+        "ip": "::1",
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "reason": "Authentication event: LOGIN_FAILED",
+      "id": "LOG-0025",
+      "timestamp": "2026-12-15T14:45:09.269Z",
+      "referenceId": "REF-D11DF466"
+    },
+    {
+      "userId": "AUTH",
+      "actor": "System",
+      "role": "SUPER_ADMIN",
+      "action": "ACCESS_DENIED",
+      "module": "AUTH",
+      "relatedRecordId": "talktous.at.damusia@gmail.com",
+      "previousValue": null,
+      "newValue": {
+        "flow": "check_email",
+        "reason": "email_not_authorized",
+        "ip": "::1",
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "reason": "Authentication event: ACCESS_DENIED",
+      "id": "LOG-0024",
+      "timestamp": "2026-12-15T14:43:29.823Z",
+      "referenceId": "REF-88165460"
+    },
+    {
       "userId": "AUTH",
       "actor": "System",
       "role": "SUPER_ADMIN",

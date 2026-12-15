@@ -231,16 +231,21 @@ async function main() {
   }
 
   // 4. Protected Super Admin authorization row (inactive until password setup).
+  // The auth.users trigger may already have created a default Resident row, so
+  // upsert promotes that row to inactive SuperAdmin.
   if (!profile) {
-    const { error: insertError } = await admin.from('users').insert({
-      id: userId,
-      email,
-      name,
-      user_type: 'SuperAdmin',
-      profile_completed: true,
-      active: false,
-    });
-    if (insertError) fail(`Could not write public.users: ${insertError.message}`);
+    const { error: upsertError } = await admin.from('users').upsert(
+      {
+        id: userId,
+        email,
+        name,
+        user_type: 'SuperAdmin',
+        profile_completed: true,
+        active: false,
+      },
+      { onConflict: 'id' }
+    );
+    if (upsertError) fail(`Could not write public.users: ${upsertError.message}`);
   } else {
     const { error: updateError } = await admin
       .from('users')

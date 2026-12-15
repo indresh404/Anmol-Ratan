@@ -177,6 +177,53 @@ revoke all on function public.is_super_admin() from public;
 grant execute on function public.is_super_admin() to authenticated, service_role;
 
 -- ----------------------------------------------------------------------------
+-- Sync every new Supabase Auth user into public.users
+-- Fires when a user is created by app signup, an invitation, the Auth
+-- dashboard, or any admin API. Defaults to an active Resident account; Super
+-- Admin provisioning then promotes the row to inactive SuperAdmin explicitly.
+-- ----------------------------------------------------------------------------
+create function public.handle_new_auth_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  insert into public.users (
+    id,
+    email,
+    name,
+    phone,
+    user_type,
+    profile_completed,
+    active
+  )
+  values (
+    new.id,
+    lower(coalesce(new.email, '')),
+    coalesce(
+      nullif(new.raw_user_meta_data->>'full_name', ''),
+      nullif(new.raw_user_meta_data->>'name', ''),
+      ''
+    ),
+    coalesce(new.phone, ''),
+    'Resident',
+    false,
+    true
+  )
+  on conflict do nothing;
+
+  return new;
+end;
+$$;
+
+revoke all on function public.handle_new_auth_user() from public;
+
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_auth_user();
+
+-- ----------------------------------------------------------------------------
 -- Escalation guards
 -- ----------------------------------------------------------------------------
 create function public.guard_users_role()

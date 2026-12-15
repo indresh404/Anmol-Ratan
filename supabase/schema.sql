@@ -36,6 +36,13 @@ create table if not exists public.users (
 create unique index if not exists uq_users_email on public.users (lower(email));
 create index if not exists idx_users_user_type on public.users (user_type);
 
+-- Clean up invitation columns from older schema files. Supabase Auth already
+-- tracks invited_at and link expiry, so public.users does not need them.
+alter table public.users drop column if exists invite_status;
+alter table public.users drop column if exists invite_expires_at;
+alter table public.users drop column if exists invite_accepted_at;
+alter table public.users drop column if exists invited_by;
+
 
 -- ----------------------------------------------------------------------------
 -- 2. ROOMS
@@ -59,6 +66,18 @@ create index if not exists idx_rooms_bhk on public.rooms (bhk);
 
 -- Older schema files had a floor column; the room number already encodes it.
 alter table public.rooms drop column if exists floor;
+
+-- Keep the rules correct for databases created from an older schema file.
+alter table public.rooms drop constraint if exists rooms_wing_check;
+alter table public.rooms add constraint rooms_wing_check check (wing in ('A', 'B', 'C'));
+
+alter table public.rooms drop constraint if exists rooms_room_number_check;
+alter table public.rooms add constraint rooms_room_number_check
+  check (room_number ~ '^[0-9]{3}$');
+
+alter table public.rooms drop constraint if exists rooms_bhk_check;
+alter table public.rooms add constraint rooms_bhk_check
+  check (bhk in ('1 BHK', '2 BHK'));
 
 -- ----------------------------------------------------------------------------
 -- 3. USER_ROOMS — which room a user selected

@@ -96,20 +96,23 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
 
         const rooms: WingRoomItem[] = data.wingsRooms ?? [];
         setWingsRooms(rooms);
+        const currentMapping = data.roomMapping?.rooms
+          ? data.roomMapping
+          : data.pendingRoomMapping;
 
         if (
           data.user?.profile_completed &&
-          data.roomMapping?.rooms?.wing &&
-          data.roomMapping?.rooms?.room_number
+          currentMapping?.rooms?.wing &&
+          currentMapping?.rooms?.room_number
         ) {
           onAuthSuccess({
             name: data.user.name,
             phone: data.user.phone,
-            wing: data.roomMapping.rooms.wing as WingOption,
-            flatNumber: data.roomMapping.rooms.room_number,
+            wing: currentMapping.rooms.wing as WingOption,
+            flatNumber: currentMapping.rooms.room_number,
             authMethod: "Google",
-            approved: data.roomMapping.approved === true,
-            occupancyType: data.roomMapping.occupancy_type as
+            approved: data.roomMapping?.approved === true,
+            occupancyType: currentMapping.occupancy_type as
               | "Owner"
               | "Rent"
               | undefined,
@@ -124,11 +127,11 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
         );
         setPhone(data.user?.phone || "");
 
-        if (data.roomMapping?.rooms?.wing && data.roomMapping?.rooms?.room_number) {
-          setWing(data.roomMapping.rooms.wing as WingOption);
-          setRoomNumber(data.roomMapping.rooms.room_number);
+        if (currentMapping?.rooms?.wing && currentMapping?.rooms?.room_number) {
+          setWing(currentMapping.rooms.wing as WingOption);
+          setRoomNumber(currentMapping.rooms.room_number);
           setOccupancyType(
-            (data.roomMapping.occupancy_type as "Owner" | "Rent") || null
+            (currentMapping.occupancy_type as "Owner" | "Rent") || null
           );
         } else {
           setWing("");
@@ -276,11 +279,11 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
       onAuthSuccess({
         name: data.user.name,
         phone: data.user.phone,
-        wing: data.roomMapping.rooms.wing as WingOption,
-        flatNumber: data.roomMapping.rooms.room_number,
+        wing: data.pendingRoomMapping.rooms.wing as WingOption,
+        flatNumber: data.pendingRoomMapping.rooms.room_number,
         authMethod: "Google",
-        approved: data.roomMapping.approved === true,
-        occupancyType: data.roomMapping.occupancy_type as "Owner" | "Rent",
+        approved: data.pendingRoomMapping.approved === true,
+        occupancyType: data.pendingRoomMapping.occupancy_type as "Owner" | "Rent",
         email: data.user.email,
       });
     } catch {

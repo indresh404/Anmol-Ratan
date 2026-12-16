@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { checkAuthRateLimit, isSuperAdminAuthConfigured } from '@/lib/super-admin/auth';
 import { createSupabaseServerAuthClient } from '@/lib/supabase/ssr';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
-import { isMissingSchemaError } from '@/lib/super-admin/invitations';
+import { isMissingSchemaError } from '@/lib/super-admin/accounts';
 import { getRequestMeta, recordAuthEvent } from '@/lib/super-admin/audit';
 
 const SCHEMA_ERROR =
@@ -91,30 +91,6 @@ export async function POST(req: Request) {
     const isActiveSuperAdmin =
       profile?.user_type === 'SuperAdmin' && profile?.active === true;
 
-    // The protected public.users role (active SuperAdmin) is the source of
-    // truth. Manually created Supabase Auth users with a password may not have
-    // an invitation row, so an ACCEPTED invitation is recorded when present
-    // for audit purposes but is not required to block a valid active role.
-    let hasAcceptedInvitation = false;
-    if (isActiveSuperAdmin) {
-      const { data: invitation, error: invitationError } = await admin
-        .from('invitations')
-        .select('id')
-        .eq('user_id', authData.user.id)
-        .eq('status', 'ACCEPTED')
-        .eq('email', email)
-        .limit(1)
-        .maybeSingle();
-      if (invitationError) {
-        await supabase.auth.signOut({ scope: 'local' }).catch(() => null);
-        if (isMissingSchemaError(invitationError)) {
-          return NextResponse.json({ error: SCHEMA_ERROR }, { status: 503 });
-        }
-        throw new Error(invitationError.message);
-      }
-      hasAcceptedInvitation = Boolean(invitation);
-    }
-
     if (!isActiveSuperAdmin) {
       await supabase.auth.signOut({ scope: 'local' }).catch(() => null);
       await recordAuthEvent({
@@ -158,13 +134,7 @@ export async function POST(req: Request) {
       targetEmail: email,
       ip,
       userAgent,
-      metadata: {
-        method: 'password',
-        invitationLinked: hasAcceptedInvitation,
-        currentLevel,
-        mfaRequired: hasVerifiedTotp,
-        next,
-      },
+      metadata: { method: 'password', currentLevel, mfaRequired: hasVerifiedTotp, next },
     });
 
     return NextResponse.json({

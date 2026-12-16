@@ -2,13 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { checkAuthRateLimit, isSuperAdminAuthConfigured } from '@/lib/super-admin/auth';
 import { createSupabaseServerAuthClient } from '@/lib/supabase/ssr';
-import { getSupabaseAdminClient } from '@/lib/supabase/admin';
-import {
-  getPendingInvitationForEmail,
-  isMissingSchemaError,
-  normalizeEmail,
-  verifyPendingInvitationForUser,
-} from '@/lib/super-admin/invitations';
+import { getPendingSuperAdmin, isMissingSchemaError, normalizeEmail } from '@/lib/super-admin/accounts';
 import { getRequestMeta, recordAuthEvent } from '@/lib/super-admin/audit';
 
 const schema = z.object({
@@ -49,48 +43,14 @@ export async function POST(req: Request) {
       );
     }
 
-    // Only a live PENDING invitation bound to an auth user can verify.
-    const pending = await getPendingInvitationForEmail(email);
-    if (!pending || !pending.user_id) {
-      await recordAuthEvent({
-        eventType: 'EMAIL_OTP_FAILED',
-        targetEmail: email,
-        ip,
-        userAgent,
-        metadata: { reason: 'no_pending_invitation' },
-      });
+    const pending = await getPendingSuperAdmin(email);
+    if (!pending) {
       return NextResponse.json(
         { error: 'Invalid or expired verification code.' },
         { status: 400 }
       );
     }
 
-    const admin = getSupabaseAdminClient();
-    const { data: authData, error: authError } = await admin.auth.admin.getUserById(
-      pending.user_id
-    );
-    if (
-      authError ||
-      !authData.user ||
-      normalizeEmail(authData.user.email || '') !== email
-    ) {
-      await recordAuthEvent({
-        eventType: 'EMAIL_OTP_FAILED',
-        targetUserId: pending.user_id,
-        targetEmail: email,
-        invitationId: pending.id,
-        ip,
-        userAgent,
-        metadata: { reason: 'auth_user_binding_mismatch' },
-      });
-      return NextResponse.json(
-        { error: 'Invalid or expired verification code.' },
-        { status: 400 }
-      );
-    }
-
-    // Verify the OTP server-side through Supabase Auth. The SSR client stores
-    // the resulting aal1 session in Supabase cookies for the set-password step.
     const supabase = await createSupabaseServerAuthClient();
     const { data, error } = await supabase.auth.verifyOtp({
       email,
@@ -101,9 +61,8 @@ export async function POST(req: Request) {
     if (error || !data.user) {
       await recordAuthEvent({
         eventType: 'EMAIL_OTP_FAILED',
-        targetUserId: pending.user_id,
+        targetUserId: pending.profile.id,
         targetEmail: email,
-        invitationId: pending.id,
         ip,
         userAgent,
         metadata: { reason: 'otp_rejected', code: error?.code ?? error?.status ?? 'unknown' },
@@ -115,36 +74,14 @@ export async function POST(req: Request) {
     }
 
     const verifiedEmail = normalizeEmail(data.user.email || '');
-    if (data.user.id !== pending.user_id || verifiedEmail !== email) {
+    const stillPending = await getPendingSuperAdmin(verifiedEmail);
+    if (
+      data.user.id !== pending.profile.id ||
+      verifiedEmail !== email ||
+      !stillPending ||
+      stillPending.profile.id !== data.user.id
+    ) {
       await supabase.auth.signOut({ scope: 'local' }).catch(() => null);
-      await recordAuthEvent({
-        eventType: 'EMAIL_OTP_FAILED',
-        targetUserId: pending.user_id,
-        targetEmail: email,
-        invitationId: pending.id,
-        ip,
-        userAgent,
-        metadata: { reason: 'verified_identity_binding_mismatch' },
-      });
-      return NextResponse.json(
-        { error: 'Invalid or expired verification code.' },
-        { status: 400 }
-      );
-    }
-
-    // Re-check the protected role and pending invitation after verification.
-    const stillValid = await verifyPendingInvitationForUser(data.user.id, verifiedEmail);
-    if (!stillValid) {
-      await supabase.auth.signOut({ scope: 'local' }).catch(() => null);
-      await recordAuthEvent({
-        eventType: 'EMAIL_OTP_FAILED',
-        targetUserId: data.user.id,
-        targetEmail: email,
-        invitationId: pending.id,
-        ip,
-        userAgent,
-        metadata: { reason: 'invitation_or_role_invalid_after_otp' },
-      });
       return NextResponse.json(
         { error: 'Invalid or expired verification code.' },
         { status: 400 }
@@ -155,15 +92,11 @@ export async function POST(req: Request) {
       eventType: 'EMAIL_OTP_VERIFIED',
       targetUserId: data.user.id,
       targetEmail: email,
-      invitationId: pending.id,
       ip,
       userAgent,
     });
 
-    return NextResponse.json({
-      ok: true,
-      next: '/super-admin/auth/set-password',
-    });
+    return NextResponse.json({ ok: true, next: '/super-admin/auth/set-password' });
   } catch (error) {
     if (isMissingSchemaError(error)) {
       return NextResponse.json(

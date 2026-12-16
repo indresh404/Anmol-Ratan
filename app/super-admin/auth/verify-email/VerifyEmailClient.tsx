@@ -18,7 +18,7 @@ export function VerifyEmailClient({ email }: { email: string }) {
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState(
-    'If this email has a pending Super Admin invitation, a 6-digit verification code has been sent. The code expires automatically.'
+    'If this email has a pending Super Admin setup, a 6-digit verification code has been sent. The code expires automatically.'
   );
   const [verifying, setVerifying] = useState(false);
   const [resending, setResending] = useState(false);
@@ -74,7 +74,7 @@ export function VerifyEmailClient({ email }: { email: string }) {
       }
       setNotice(
         data.message ||
-          'If this email has a pending Super Admin invitation, a new 6-digit code has been sent.'
+          'If this email has a pending Super Admin setup, a new 6-digit code has been sent.'
       );
       setCooldown(30);
     } catch {
@@ -94,7 +94,7 @@ export function VerifyEmailClient({ email }: { email: string }) {
           <div>
             <h1 className="text-lg font-semibold text-slate-900">Verify Your Email</h1>
             <p className="text-xs font-medium tracking-wider text-[#2563EB] uppercase">
-              Super Admin Invitation Setup
+              Super Admin Account Setup
             </p>
           </div>
         </div>
@@ -179,8 +179,8 @@ export function VerifyEmailClient({ email }: { email: string }) {
         </div>
 
         <p className="mt-6 pt-4 border-t border-slate-100 text-xs text-slate-500">
-          Only invited Super Admin accounts can complete this step. Uninvited email addresses will
-          not receive a code.
+          Only developer-provisioned Super Admin accounts can complete this step. Other email
+          addresses will not receive a code.
         </p>
       </div>
     </div>

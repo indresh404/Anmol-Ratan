@@ -13,10 +13,10 @@ import {
   LogOut,
   X,
   CheckCircle2,
+  Loader2,
 } from "lucide-react";
 import type { ResidentProfile } from "./types";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import { PendingApprovalPanel } from "./PendingApproval";
 
 const SESSION_KEY = "resident_profile";
 
@@ -62,6 +62,8 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [resident, setResident] = useState<ResidentProfile | null>(null);
+  const [logoutOpen, setLogoutOpen] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   // Post Complain Modal state
   const [complainOpen, setComplainOpen] = useState(false);
@@ -99,15 +101,18 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
           const data = res.ok ? await res.json() : null;
           if (!active) return;
 
-          if (res.ok && data?.user?.profile_completed && data.roomMapping?.rooms) {
+          if (res.ok && data?.user?.profile_completed) {
+            const mapping = data.roomMapping?.rooms
+              ? data.roomMapping
+              : data.pendingRoomMapping;
             const profile: ResidentProfile = {
-              name: data.user.name,
+              name: data.user.name || "",
               phone: data.user.phone || "",
-              wing: data.roomMapping.rooms.wing,
-              flatNumber: data.roomMapping.rooms.room_number,
+              wing: (mapping?.rooms?.wing as ResidentProfile["wing"]) || "",
+              flatNumber: mapping?.rooms?.room_number || "",
               authMethod: "Google",
-              approved: data.roomMapping.approved === true,
-              occupancyType: data.roomMapping.occupancy_type,
+              approved: data.roomMapping?.approved === true,
+              occupancyType: mapping?.occupancy_type,
               email: data.user.email,
             };
             setResidentSession(profile);
@@ -226,6 +231,15 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
     };
   }, [resident]);
 
+  // Unapproved residents get exactly one page: their profile. Keep them there
+  // until a Super Admin approves the room request.
+  useEffect(() => {
+    if (!resident || resident.approved) return;
+    if (pathname !== "/resident/settings") {
+      router.replace("/resident/settings");
+    }
+  }, [resident, pathname, router]);
+
   // Lock background scroll & support Escape key when modal is open
   useEffect(() => {
     if (!complainOpen) return;
@@ -243,7 +257,26 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
     };
   }, [complainOpen]);
 
+  // Lock background scroll & support Escape key for the sign-out confirmation.
+  useEffect(() => {
+    if (!logoutOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !isLoggingOut) setLogoutOpen(false);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [logoutOpen, isLoggingOut]);
+
   const handleLogout = async () => {
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
     try {
       await getSupabaseBrowserClient().auth.signOut();
     } catch {
@@ -251,7 +284,10 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
     }
     await fetch("/api/auth/session", { method: "DELETE" }).catch(() => {});
     clearResidentSession();
-    router.push("/resident");
+    setResident(null);
+    setLogoutOpen(false);
+    router.replace("/resident");
+    router.refresh();
   };
 
   const handleComplainSubmit = (e: React.FormEvent) => {
@@ -265,11 +301,12 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
     }, 1200);
   };
 
-  if (!resident) {
-    return null;
-  }
-
-  const isApproved = resident.approved === true;
+  const isApproved = resident?.approved === true;
+  const unitLabel = !resident
+    ? "Loading resident profile…"
+    : resident.wing && resident.flatNumber
+      ? `Wing ${resident.wing} · Flat ${resident.flatNumber}`
+      : "Room approval pending";
   const profileNavItem: NavItem = {
     href: "/resident/settings",
     label: "Profile",
@@ -379,7 +416,7 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
                 Resident Portal
               </p>
               <p className="text-[11px] text-slate-400 tabular-nums truncate mt-0.5">
-                Wing {resident.wing} · Flat {resident.flatNumber}
+                {unitLabel}
               </p>
             </div>
           </div>
@@ -406,16 +443,16 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
         <div className="pt-4 border-t border-white/10 space-y-2.5">
           <div className="px-3 py-2.5 rounded-xl bg-white/[0.04] border border-white/10">
             <p className="text-xs font-semibold text-white truncate">
-              {resident.name ?? `Flat ${resident.flatNumber}`}
+              {resident?.name ?? "Resident"}
             </p>
             <p className="text-[11px] text-slate-400 tabular-nums truncate mt-0.5">
-              Wing {resident.wing} · Unit {resident.flatNumber}
+              {unitLabel}
             </p>
           </div>
 
           <button
             type="button"
-            onClick={handleLogout}
+            onClick={() => setLogoutOpen(true)}
             aria-label="Sign Out"
             className="w-full min-h-[38px] px-3 py-2 rounded-xl text-xs font-medium text-slate-400 hover:text-white hover:bg-white/[0.06] active:scale-[0.98] border border-white/10 inline-flex items-center justify-center gap-2 transition-all cursor-pointer"
           >
@@ -437,14 +474,14 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
                 Resident Portal
               </p>
               <p className="text-[11px] text-[var(--text-secondary)] tabular-nums truncate">
-                Wing {resident.wing} · Flat {resident.flatNumber}
+                {unitLabel}
               </p>
             </div>
           </div>
 
           <button
             type="button"
-            onClick={handleLogout}
+            onClick={() => setLogoutOpen(true)}
             aria-label="Sign Out"
             className="inline-flex items-center justify-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-full text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-primary)] active:scale-[0.96] border border-[var(--border-subtle)] transition-all shrink-0 cursor-pointer"
           >
@@ -460,8 +497,11 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
           key={pathname}
           className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8 pb-[calc(100px+env(safe-area-inset-bottom))] md:pb-10 animate-page-enter"
         >
-          {!isApproved && pathname !== "/resident/settings" ? (
-            <PendingApprovalPanel name={resident.name} />
+          {!resident || (!isApproved && pathname !== "/resident/settings") ? (
+            <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-[var(--text-secondary)]">
+              <Loader2 className="h-6 w-6 animate-spin text-[var(--accent-primary)]" />
+              <p className="text-sm font-medium">Loading your resident profile…</p>
+            </div>
           ) : (
             children
           )}
@@ -531,7 +571,7 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
                   Post Complain
                 </h3>
                 <p className="text-xs text-[var(--text-secondary)] mt-0.5 tabular-nums">
-                  Wing {resident.wing} · Flat {resident.flatNumber}
+                  {unitLabel}
                 </p>
               </div>
               <button
@@ -621,6 +661,64 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
                 </button>
               </form>
             )}
+          </div>
+        </div>
+      )}
+      {/* Sign Out Confirmation */}
+      {logoutOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="logout-modal-title"
+          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => {
+            if (!isLoggingOut) setLogoutOpen(false);
+          }}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-red-50 text-red-600">
+              <LogOut className="h-5 w-5" strokeWidth={2} />
+            </div>
+
+            <h3
+              id="logout-modal-title"
+              className="mt-4 text-center text-base font-semibold tracking-[-0.02em] text-[var(--text-primary)]"
+            >
+              Sign out of Resident Portal?
+            </h3>
+            <p className="mt-2 text-center text-sm leading-relaxed text-[var(--text-secondary)]">
+              You will need to sign in again to view your profile, maintenance
+              details and society updates.
+            </p>
+
+            <div className="mt-5 grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setLogoutOpen(false)}
+                disabled={isLoggingOut}
+                className="min-h-[44px] rounded-xl border border-[var(--border-subtle)] px-4 text-sm font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-primary)] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleLogout}
+                disabled={isLoggingOut}
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-red-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-70"
+              >
+                {isLoggingOut ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Signing out…
+                  </>
+                ) : (
+                  "Sign Out"
+                )}
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -9,15 +9,31 @@ interface SuperAdminShellProps {
   children: ReactNode;
   userName: string;
   userEmail: string;
+  authenticated: boolean;
 }
 
-export function SuperAdminShell({ children, userName, userEmail }: SuperAdminShellProps) {
+export function SuperAdminShell({
+  children,
+  userName,
+  userEmail,
+  authenticated,
+}: SuperAdminShellProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  if (pathname === '/super-admin/login' || pathname.startsWith('/super-admin/auth/')) {
+  const isAuthRoute =
+    pathname === '/super-admin/login' || pathname.startsWith('/super-admin/auth/');
+
+  if (isAuthRoute) {
+    return <>{children}</>;
+  }
+
+  // The protected page itself performs the server-side authorization redirect.
+  // Render its children (even while unauthenticated) so that redirect can run;
+  // never render the dashboard/admin chrome until a full session is verified.
+  if (!authenticated) {
     return <>{children}</>;
   }
 

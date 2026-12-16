@@ -83,7 +83,7 @@ export async function getSuperAdminSettings(): Promise<SuperAdminSettings> {
 
   if (error) throw new Error(error.message);
   if (!data) {
-    throw new Error('Super Admin settings are missing. Run supabase/super-admin-migration.sql.');
+    throw new Error('Super Admin settings are missing. Run supabase/schema.sql in the Supabase SQL editor.');
   }
   return data as unknown as SuperAdminSettings;
 }

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { verifySupabaseAccessToken } from '@/lib/supabase/server';
 import {
   completeResidentProfile,
+  getUserPendingRoomMapping,
   getUserRoomMapping,
   listWingsRooms,
   upsertResidentFromGoogleAuth,
@@ -50,12 +51,13 @@ export async function GET(req: NextRequest) {
       token
     );
 
-    const [roomMapping, wingsRooms] = await Promise.all([
+    const [roomMapping, pendingRoomMapping, wingsRooms] = await Promise.all([
       getUserRoomMapping(authUser.id, token),
+      getUserPendingRoomMapping(authUser.id, token),
       listWingsRooms(token),
     ]);
 
-    return NextResponse.json({ user: dbUser, roomMapping, wingsRooms });
+    return NextResponse.json({ user: dbUser, roomMapping, pendingRoomMapping, wingsRooms });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Failed to load resident profile';
     return NextResponse.json({ error: message }, { status: 500 });

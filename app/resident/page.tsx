@@ -10,7 +10,9 @@ export default function ResidentPage() {
 
   const handleAuthSuccess = (profile: ResidentProfile) => {
     setResidentSession(profile);
-    router.push("/resident/dashboard");
+    router.push(
+      profile.approved ? "/resident/dashboard" : "/resident/settings"
+    );
   };
 
   return <ResidentAuth onAuthSuccess={handleAuthSuccess} />;

@@ -34,7 +34,7 @@ export function isSupabaseAdminConfigured(): boolean {
 
 /**
  * Service-role client. Bypasses RLS: use only for trusted server-side writes
- * (role assignment, invitations, audit logs).
+ * (role assignment, account provisioning, audit logs).
  */
 export function getSupabaseAdminClient(): SupabaseClient {
   const url = getUrl();

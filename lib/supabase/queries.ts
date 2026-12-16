@@ -145,6 +145,28 @@ export async function getUserRoomMapping(
     .from('user_rooms')
     .select('*, rooms(id, wing, room_number, bhk, created_at, updated_at)')
     .eq('user_id', userId)
+    .eq('approved', true)
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  return data as DbUserRoom | null;
+}
+
+/**
+ * The resident's pending room request. It is deliberately NOT a room mapping:
+ * every assignment query filters `approved = true`, so the room stays vacant
+ * and unassigned until a Super Admin approves this specific request.
+ */
+export async function getUserPendingRoomMapping(
+  userId: string,
+  accessToken?: string
+): Promise<DbUserRoom | null> {
+  const supabase = getSupabaseServerClient(accessToken);
+  const { data, error } = await supabase
+    .from('user_rooms')
+    .select('*, rooms(id, wing, room_number, bhk, created_at, updated_at)')
+    .eq('user_id', userId)
+    .eq('approved', false)
     .maybeSingle();
 
   if (error) throw new Error(error.message);
@@ -161,7 +183,7 @@ export async function completeResidentProfile(
     occupancy_type: OccupancyType;
   },
   accessToken?: string
-): Promise<{ user: DbUser; roomMapping: DbUserRoom }> {
+): Promise<{ user: DbUser; pendingRoomMapping: DbUserRoom }> {
   const supabase = getSupabaseServerClient(accessToken);
 
   const { data: room, error: roomError } = await supabase
@@ -190,11 +212,12 @@ export async function completeResidentProfile(
 
   if (userError) throw new Error(userError.message);
 
-  // Room mapping writes go through the server-only service client after the
-  // route has verified the resident's Supabase access token. Every profile or
-  // room edit resets approved=false so an admin must approve it again.
+  // Room requests are stored as an unapproved user_rooms row. They are not a
+  // mapping yet: only Super Admin approval flips `approved` to true and maps
+  // this exact room to this resident. Any later profile edit resets it to
+  // pending again.
   const admin = getSupabaseAdminClient();
-  const { data: roomMapping, error: mapError } = await admin
+  const { data: pendingRoomMapping, error: mapError } = await admin
     .from('user_rooms')
     .upsert(
       {
@@ -213,6 +236,6 @@ export async function completeResidentProfile(
 
   return {
     user: user as DbUser,
-    roomMapping: roomMapping as DbUserRoom,
+    pendingRoomMapping: pendingRoomMapping as DbUserRoom,
   };
 }

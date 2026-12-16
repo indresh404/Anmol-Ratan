@@ -1,73 +1,99 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import {
-  ACCESS_COOKIE,
-  REFRESH_COOKIE,
-  checkRateLimit,
-  createRefreshSession,
-  findUserByIdentifier,
-  getCookieOptions,
-  signJwt,
-  verifyPassword,
-} from '@/lib/auth';
+import { createSupabaseServerAuthClient } from '@/lib/supabase/ssr';
+import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 
 const loginSchema = z.object({
-  identifier: z.string().min(3),
+  identifier: z.string().email('Please enter a valid email address.'),
   password: z.string().min(6),
-  rememberMe: z.boolean().optional().default(false),
 });
 
 export async function POST(req: Request) {
   try {
-    const ip = req.headers.get('x-forwarded-for') || 'local';
-    if (!checkRateLimit(`login:${ip}`, 15, 60_000)) {
-      return NextResponse.json(
-        { error: 'Too many login attempts. Please try again in a minute.' },
-        { status: 429 }
-      );
-    }
-
     const body = await req.json();
     const parsed = loginSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
-        { error: 'Please enter a valid email/phone and password.' },
+        { error: 'Please enter a valid email address and password.' },
         { status: 400 }
       );
     }
 
-    const { identifier, password, rememberMe } = parsed.data;
-    const user = findUserByIdentifier(identifier);
-    if (!user || !user.active || !verifyPassword(password, user.passwordHash)) {
+    const email = parsed.data.identifier.trim().toLowerCase();
+    const password = parsed.data.password;
+
+    // 1. Authenticate with Supabase Auth
+    const supabase = await createSupabaseServerAuthClient();
+    const { data: authData, error: authErr } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
+
+    if (authErr || !authData.user) {
       return NextResponse.json(
-        { error: 'Invalid credentials.' },
+        { error: authErr?.message || 'Invalid email or password.' },
         { status: 401 }
       );
     }
 
-    const accessToken = signJwt(user);
-    const { rawToken: refreshToken, ttlSec } = createRefreshSession(
-      user.id,
-      rememberMe,
-      req.headers.get('user-agent') || undefined
-    );
+    const adminClient = getSupabaseAdminClient();
 
-    const res = NextResponse.json({
+    // 2. Verify public.users record: exists, user_type = 'Resident', active = true
+    const { data: profile, error: profileErr } = await adminClient
+      .from('users')
+      .select('id, email, name, phone, user_type, active')
+      .eq('id', authData.user.id)
+      .maybeSingle();
+
+    if (profileErr || !profile || !profile.active || profile.user_type !== 'Resident') {
+      await supabase.auth.signOut();
+      return NextResponse.json(
+        {
+          error:
+            'Your Resident account is not active or not authorized. If you recently registered, please wait for Admin approval.',
+        },
+        { status: 403 }
+      );
+    }
+
+    // 3. Verify at least one approved user_rooms association
+    const { data: approvedRooms, error: roomsErr } = await adminClient
+      .from('user_rooms')
+      .select('id, occupancy_type, approved, rooms(id, wing, room_number, bhk)')
+      .eq('user_id', profile.id)
+      .eq('approved', true);
+
+    if (roomsErr || !approvedRooms || approvedRooms.length === 0) {
+      await supabase.auth.signOut();
+      return NextResponse.json(
+        {
+          error:
+            'Your flat association has not been approved by the Admin yet.',
+        },
+        { status: 403 }
+      );
+    }
+
+    const firstRoom = Array.isArray(approvedRooms[0].rooms)
+      ? approvedRooms[0].rooms[0]
+      : approvedRooms[0].rooms;
+
+    return NextResponse.json({
       user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        phone: user.phone,
-        role: user.role,
-        wing: user.wing,
-        flatNumber: user.flatNumber,
+        id: profile.id,
+        name: profile.name,
+        email: profile.email,
+        phone: profile.phone,
+        role: 'RESIDENT',
+        wing: firstRoom?.wing || 'A',
+        flatNumber: firstRoom?.room_number || '',
       },
+      rooms: approvedRooms,
     });
-
-    res.cookies.set(ACCESS_COOKIE, accessToken, getCookieOptions(true, 15 * 60));
-    res.cookies.set(REFRESH_COOKIE, refreshToken, getCookieOptions(rememberMe, ttlSec));
-    return res;
-  } catch {
-    return NextResponse.json({ error: 'Authentication failed.' }, { status: 500 });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : 'Authentication failed.' },
+      { status: 500 }
+    );
   }
 }

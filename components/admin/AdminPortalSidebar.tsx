@@ -9,6 +9,7 @@ import {
   CreditCard,
   Receipt,
   MessageSquare,
+  UserPlus,
   LogOut,
   X,
 } from 'lucide-react';
@@ -22,6 +23,7 @@ export interface AdminNavItem {
 export const ALL_ADMIN_NAV_ITEMS: AdminNavItem[] = [
   { label: 'Home', href: '/admin/dashboard', icon: LayoutDashboard },
   { label: 'Flats & Residents', href: '/admin/flats-residents', icon: Building2 },
+  { label: 'Registration Requests', href: '/admin/registration-requests', icon: UserPlus },
   { label: 'Bills & Dues', href: '/admin/billing', icon: FileText },
   { label: 'Payments', href: '/admin/payments', icon: CreditCard },
   { label: 'Expenses & Reports', href: '/admin/expenses', icon: Receipt },

@@ -15,11 +15,11 @@ const schema = z.object({
 });
 
 interface ProfileRow {
-  id: string;
+  user_id: string;
   email: string;
   name: string | null;
-  user_type: string;
-  active: boolean;
+  type: string;
+  status: string;
 }
 
 export async function POST(req: Request) {
@@ -75,8 +75,8 @@ export async function POST(req: Request) {
     const admin = getSupabaseAdminClient();
     const { data: profileData, error: profileError } = await admin
       .from('users')
-      .select('id, email, name, user_type, active')
-      .eq('id', authData.user.id)
+      .select('user_id, email, name, type, status')
+      .eq('user_id', authData.user.id)
       .maybeSingle();
 
     if (profileError) {
@@ -89,7 +89,7 @@ export async function POST(req: Request) {
 
     const profile = profileData as ProfileRow | null;
     const isActiveSuperAdmin =
-      profile?.user_type === 'SuperAdmin' && profile?.active === true;
+      profile?.type === 'super_admin' && profile?.status === 'active';
 
     if (!isActiveSuperAdmin) {
       await supabase.auth.signOut({ scope: 'local' }).catch(() => null);
@@ -101,8 +101,8 @@ export async function POST(req: Request) {
         userAgent,
         metadata: {
           reason: 'not_active_super_admin',
-          role: profile?.user_type ?? null,
-          active: profile?.active ?? null,
+          role: profile?.type ?? null,
+          active: profile?.status === 'active',
         },
       });
       return NextResponse.json({ error: 'Invalid email or password.' }, { status: 401 });

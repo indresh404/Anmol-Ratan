@@ -1,398 +1,545 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { AlertCircle, Plus, Power, Calculator, Info } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  FileSpreadsheet,
+  History,
+  Loader2,
+  Plus,
+  Power,
+  RefreshCw,
+  TrendingUp,
+  X,
+} from 'lucide-react';
 import { PageHeader } from '@/components/super-admin/PageHeader';
 import { StatusBadge } from '@/components/super-admin/StatusBadge';
-import { ChargeType, MaintenanceRule } from '@/lib/super-admin/types';
 import { formatINR } from '@/lib/super-admin/money';
-import { InterestSettingsClient } from '../interest-settings/InterestSettingsClient';
+
+interface Charge {
+  charge_id: number;
+  charge_name: string;
+  charge_type: 'Common' | 'Dependent';
+  calculation_type: 'Fixed_Per_Flat' | 'Per_BHK' | 'Per_Vehicle';
+  rate: number;
+  is_active: boolean;
+  effective_from: string;
+  effective_until: string | null;
+  created_at: string;
+}
+
+const CALC_LABEL: Record<Charge['calculation_type'], string> = {
+  Fixed_Per_Flat: 'Fixed per flat',
+  Per_BHK: 'Per BHK',
+  Per_Vehicle: 'Per vehicle',
+};
+
+function todayString(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function nextDay(date: string): string {
+  const d = new Date(`${date}T00:00:00.000Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
 
 export function MaintenanceRulesClient() {
-  const [section, setSection] = useState<'rules' | 'penalty'>('rules');
-  const [rules, setRules] = useState<MaintenanceRule[]>([]);
+  const [charges, setCharges] = useState<Charge[]>([]);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busyId, setBusyId] = useState<number | null>(null);
+
+  const [addOpen, setAddOpen] = useState(false);
+  const [name, setName] = useState('');
+  const [chargeType, setChargeType] = useState<'Common' | 'Dependent'>('Common');
+  const [calcType, setCalcType] = useState<Charge['calculation_type']>('Fixed_Per_Flat');
+  const [rate, setRate] = useState('');
+  const [effectiveFrom, setEffectiveFrom] = useState(todayString());
+  const [active, setActive] = useState(true);
+
+  const [revising, setRevising] = useState<Charge | null>(null);
+  const [newRate, setNewRate] = useState('');
+  const [reviseFrom, setReviseFrom] = useState(todayString());
+
   const [saving, setSaving] = useState(false);
-  const [ruleName, setRuleName] = useState('');
-  const [chargeType, setChargeType] = useState<ChargeType>('FIXED');
-  const [applicableBhk, setApplicableBhk] = useState('ALL');
-  const [occupancyCategory, setOccupancyCategory] = useState<'ALL' | 'OWNER' | 'NON_OWNER'>('ALL');
-  const [amountRupees, setAmountRupees] = useState<number | ''>('');
-  const [frequency, setFrequency] = useState<'MONTHLY' | 'QUARTERLY' | 'ONE_TIME'>('MONTHLY');
-  const [effectiveDate, setEffectiveDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [applicableWings, setApplicableWings] = useState('ALL');
-  const [description, setDescription] = useState('');
+  const [formError, setFormError] = useState('');
 
-  // Preview state
-  const [previewBhk, setPreviewBhk] = useState('2BHK');
-  const [previewOccupancy, setPreviewOccupancy] = useState<'OWNER' | 'NON_OWNER'>('OWNER');
-  const [preview2W, setPreview2W] = useState(1);
-  const [preview4W, setPreview4W] = useState(1);
-
-  async function loadRules() {
+  const load = useCallback(async () => {
+    setLoading(true);
     setError('');
     try {
-      const res = await fetch('/api/super-admin/maintenance-rules');
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not load maintenance rules.');
-      setRules(data.rules || []);
-    } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : 'Network error while loading rules.');
+      const res = await fetch('/api/super-admin/charges', { cache: 'no-store' });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json?.error || 'Failed to load charges.');
+      setCharges((json.charges ?? []) as Charge[]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load charges.');
+    } finally {
+      setLoading(false);
     }
-  }
-
-  useEffect(() => {
-    let active = true;
-    fetch('/api/super-admin/maintenance-rules')
-      .then(async (response) => ({ response, data: await response.json() }))
-      .then(({ response, data }) => {
-        if (!active) return;
-        if (!response.ok) {
-          setError(data.error || 'Could not load maintenance rules.');
-          return;
-        }
-        setRules(data.rules || []);
-      })
-      .catch(() => {
-        if (active) setError('Network error while loading rules.');
-      });
-    return () => {
-      active = false;
-    };
   }, []);
 
-  async function handleCreate(e: React.FormEvent) {
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const activeCount = useMemo(() => charges.filter((c) => c.is_active).length, [charges]);
+  const activeNames = useMemo(
+    () => new Set(charges.filter((c) => c.is_active).map((c) => c.charge_name.toLowerCase())).size,
+    [charges]
+  );
+
+  function openAdd() {
+    setName('');
+    setChargeType('Common');
+    setCalcType('Fixed_Per_Flat');
+    setRate('');
+    setEffectiveFrom(todayString());
+    setActive(true);
+    setFormError('');
+    setAddOpen(true);
+  }
+
+  function openRevise(charge: Charge) {
+    setRevising(charge);
+    setNewRate(String(charge.rate));
+    const suggested = todayString();
+    setReviseFrom(suggested > charge.effective_from ? suggested : nextDay(charge.effective_from));
+    setFormError('');
+  }
+
+  async function submitAdd(e: React.FormEvent) {
     e.preventDefault();
-    setError('');
     setSaving(true);
+    setFormError('');
     try {
-      const res = await fetch('/api/super-admin/maintenance-rules', {
+      const res = await fetch('/api/super-admin/charges', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          ruleName,
-          chargeType,
-          applicableBhk,
-          occupancyCategory,
-          amountRupees: Number(amountRupees),
-          frequency,
-          effectiveDate,
-          applicableWings,
-          description,
+          charge_name: name,
+          charge_type: chargeType,
+          calculation_type: calcType,
+          rate,
+          effective_from: effectiveFrom,
+          is_active: active,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not save maintenance rule.');
-      setRuleName('');
-      setAmountRupees('');
-      setDescription('');
-      setEffectiveDate(new Date().toISOString().slice(0, 10));
-      await loadRules();
-    } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : 'Network error while saving rule.');
+      const json = await res.json();
+      if (!res.ok) throw new Error(json?.error || 'Could not save charge.');
+      setAddOpen(false);
+      setNotice('Maintenance charge category added.');
+      await load();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Could not save charge.');
     } finally {
       setSaving(false);
     }
   }
 
-  async function handleToggle(id: string) {
-    setError('');
+  async function submitRevise(e: React.FormEvent) {
+    e.preventDefault();
+    if (!revising) return;
+    setSaving(true);
+    setFormError('');
     try {
-      const res = await fetch('/api/super-admin/maintenance-rules', {
-        method: 'PATCH',
+      const res = await fetch('/api/super-admin/charges', {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id }),
+        body: JSON.stringify({
+          charge_name: revising.charge_name,
+          charge_type: revising.charge_type,
+          calculation_type: revising.calculation_type,
+          rate: newRate,
+          effective_from: reviseFrom,
+          is_active: true,
+          previous_charge_id: revising.charge_id,
+        }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not change rule status.');
-      await loadRules();
-    } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : 'Network error while updating rule.');
+      const json = await res.json();
+      if (!res.ok) throw new Error(json?.error || 'Could not revise rate.');
+      setRevising(null);
+      setNotice(
+        `New rate for ${revising.charge_name} saved effective ${reviseFrom}. Previous rate remains in history.`
+      );
+      await load();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Could not revise rate.');
+    } finally {
+      setSaving(false);
     }
   }
 
-  // Live calculation preview using active rules
-  const activeRules = rules.filter(
-    (r) => r.status === 'ACTIVE' && (!r.occupancyCategory || r.occupancyCategory === 'ALL' || r.occupancyCategory === previewOccupancy)
-  );
-  const fixedPaise = activeRules
-    .filter((r) => r.chargeType === 'FIXED')
-    .reduce((sum, r) => sum + r.amountPaise, 0);
-  const bhkPaise = activeRules
-    .filter((r) => r.chargeType === 'BHK_BASED' && (r.applicableBhk === 'ALL' || r.applicableBhk === previewBhk))
-    .reduce((sum, r) => sum + r.amountPaise, 0);
-  const twoWPaise =
-    activeRules
-      .filter((r) => r.chargeType === 'TWO_WHEELER_PARKING')
-      .reduce((sum, r) => sum + r.amountPaise, 0) * preview2W;
-  const fourWPaise =
-    activeRules
-      .filter((r) => r.chargeType === 'FOUR_WHEELER_PARKING')
-      .reduce((sum, r) => sum + r.amountPaise, 0) * preview4W;
-  const additionalPaise = activeRules
-    .filter((r) => r.chargeType === 'ADDITIONAL_RECURRING')
-    .reduce((sum, r) => sum + r.amountPaise, 0);
-  const discountPaise = activeRules
-    .filter((r) => r.chargeType === 'DISCOUNT_EXEMPTION')
-    .reduce((sum, r) => sum + r.amountPaise, 0);
-  const totalPaise = fixedPaise + bhkPaise + twoWPaise + fourWPaise + additionalPaise - discountPaise;
+  async function toggleActive(charge: Charge) {
+    setBusyId(charge.charge_id);
+    setError('');
+    setNotice('');
+    try {
+      const res = await fetch('/api/super-admin/charges', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ charge_id: charge.charge_id, is_active: !charge.is_active }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json?.error || 'Could not update charge.');
+      setNotice(
+        `${charge.charge_name} (${charge.effective_from}) ${!charge.is_active ? 'activated' : 'deactivated'}.`
+      );
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update charge.');
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   return (
-    <div className="space-y-6">
+    <div>
       <PageHeader
-        title="Maintenance & Penalty"
-        description="Configure maintenance rules and late-payment penalty/interest settings in one place."
+        title="Maintenance Charges"
+        description="Configure common and dependent charges. Rate changes create a new effective record so old bills stay unchanged."
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => void load()}
+              disabled={loading}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
+            </button>
+            <button
+              type="button"
+              onClick={openAdd}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#2563EB] text-sm font-medium text-white hover:bg-blue-700"
+            >
+              <Plus className="w-4 h-4" /> Add Charge
+            </button>
+          </>
+        }
       />
 
+      {notice && (
+        <div className="mb-4 flex items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+          <span className="flex items-start gap-2">
+            <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" /> {notice}
+          </span>
+          <button type="button" onClick={() => setNotice('')} aria-label="Dismiss message">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
       {error && (
-        <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-          <AlertCircle className="h-4 w-4 shrink-0" /> {error}
+        <div className="mb-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" /> {error}
         </div>
       )}
 
-      <div className="flex gap-2 border-b border-slate-200 pb-2">
-        <button
-          type="button"
-          onClick={() => setSection('rules')}
-          className={`px-4 py-2 text-sm font-medium rounded-lg cursor-pointer ${
-            section === 'rules' ? 'bg-[#2563EB] text-white' : 'text-slate-600 hover:bg-slate-100'
-          }`}
-        >
-          Maintenance Rules
-        </button>
-        <button
-          type="button"
-          onClick={() => setSection('penalty')}
-          className={`px-4 py-2 text-sm font-medium rounded-lg cursor-pointer ${
-            section === 'penalty' ? 'bg-[#2563EB] text-white' : 'text-slate-600 hover:bg-slate-100'
-          }`}
-        >
-          Penalty & Interest Settings
-        </button>
-      </div>
-
-      {section === 'penalty' ? (
-        <InterestSettingsClient />
-      ) : (
-        <>
-
-      <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 flex items-center gap-2.5 text-xs text-blue-800">
-        <Info className="w-4 h-4 shrink-0" />
-        <span>
-          Previously generated bills retain their original charge breakdown and amounts. Updating or adding rules only applies from the effective date forward.
-        </span>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <form onSubmit={handleCreate} className="bg-white rounded-xl border border-slate-200 p-5 space-y-3 h-fit">
-          <h3 className="text-sm font-semibold text-slate-900">Create Maintenance Rule</h3>
-          <input
-            type="text"
-            required
-            placeholder="Rule Name"
-            value={ruleName}
-            onChange={(e) => setRuleName(e.target.value)}
-            className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg text-slate-900"
-          />
-          <select
-            value={chargeType}
-            onChange={(e) => setChargeType(e.target.value as ChargeType)}
-            className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white text-slate-900"
-          >
-            <option value="FIXED">Fixed Charges</option>
-            <option value="BHK_BASED">BHK-Based Charges</option>
-            <option value="TWO_WHEELER_PARKING">Two-Wheeler Parking</option>
-            <option value="FOUR_WHEELER_PARKING">Four-Wheeler Parking</option>
-            <option value="ADDITIONAL_RECURRING">Additional Recurring</option>
-            <option value="ONE_TIME">One-Time Charge</option>
-            <option value="DISCOUNT_EXEMPTION">Discount / Exemption</option>
-          </select>
-
-          <div className="grid grid-cols-2 gap-3">
-            <select
-              value={applicableBhk}
-              onChange={(e) => setApplicableBhk(e.target.value)}
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white text-slate-900"
-            >
-              <option value="ALL">All BHK</option>
-              <option value="1BHK">1BHK</option>
-              <option value="2BHK">2BHK</option>
-            </select>
-            <select
-              value={occupancyCategory}
-              onChange={(e) => setOccupancyCategory(e.target.value as 'ALL' | 'OWNER' | 'NON_OWNER')}
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white text-slate-900"
-            >
-              <option value="ALL">All (Owner & Rented)</option>
-              <option value="OWNER">Owner Living</option>
-              <option value="NON_OWNER">Non-Owner (Rented)</option>
-            </select>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-5">
+        <div className="bg-white rounded-xl border border-slate-200 p-4 flex items-center gap-3">
+          <div className="w-10 h-10 rounded-lg bg-blue-50 text-[#2563EB] flex items-center justify-center">
+            <FileSpreadsheet className="w-5 h-5" />
           </div>
           <div>
-            <input
-              type="number"
-              min={0}
-              required
-              placeholder="Amount (₹)"
-              value={amountRupees}
-              onChange={(e) => setAmountRupees(e.target.value === '' ? '' : Number(e.target.value))}
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg text-slate-900"
-            />
+            <p className="text-xs text-slate-500">Active Rate Records</p>
+            <p className="text-xl font-semibold text-slate-900">{activeCount}</p>
           </div>
-
-          <select
-            value={frequency}
-            onChange={(e) => setFrequency(e.target.value as typeof frequency)}
-            className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white text-slate-900"
-          >
-            <option value="MONTHLY">Monthly</option>
-            <option value="QUARTERLY">Quarterly</option>
-            <option value="ONE_TIME">One-Time</option>
-          </select>
-
-          <input
-            type="text"
-            placeholder="Applicable Wings (e.g., ALL or A, B)"
-            value={applicableWings}
-            onChange={(e) => setApplicableWings(e.target.value)}
-            className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg text-slate-900"
-          />
+        </div>
+        <div className="bg-white rounded-xl border border-slate-200 p-4 flex items-center gap-3">
+          <div className="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+            <TrendingUp className="w-5 h-5" />
+          </div>
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">Effective Date</label>
-            <input
-              type="date"
-              required
-              value={effectiveDate}
-              onChange={(e) => setEffectiveDate(e.target.value)}
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg text-slate-900"
-            />
+            <p className="text-xs text-slate-500">Charge Categories with Active Rates</p>
+            <p className="text-xl font-semibold text-slate-900">{activeNames}</p>
           </div>
-          <button
-            type="submit"
-            disabled={saving}
-            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 bg-[#2563EB] text-white text-sm font-medium rounded-lg hover:bg-blue-700 disabled:opacity-50 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" /> {saving ? 'Saving...' : 'Add Rule'}
-          </button>
-        </form>
+        </div>
+      </div>
 
-        <div className="lg:col-span-2 space-y-6">
-          {/* Calculation Preview */}
-          <div className="bg-white rounded-xl border border-slate-200 p-5">
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-2">
-                <Calculator className="w-4 h-4 text-[#2563EB]" />
-                <h3 className="text-sm font-semibold text-slate-900">Maintenance Calculation Preview</h3>
-              </div>
-              <div className="flex items-center gap-2 text-xs">
-                <select
-                  value={previewBhk}
-                  onChange={(e) => setPreviewBhk(e.target.value)}
-                  className="px-2 py-1 border border-slate-300 rounded bg-white text-slate-900"
-                >
-                  <option value="1BHK">1BHK</option>
-                  <option value="2BHK">2BHK</option>
-                </select>
-                <select
-                  value={previewOccupancy}
-                  onChange={(e) => setPreviewOccupancy(e.target.value as 'OWNER' | 'NON_OWNER')}
-                  className="px-2 py-1 border border-slate-300 rounded bg-white text-slate-900"
-                >
-                  <option value="OWNER">Owner</option>
-                  <option value="NON_OWNER">Non-Owner (Rent)</option>
-                </select>
-                <span>2W:</span>
-                <input
-                  type="number"
-                  min={0}
-                  value={preview2W}
-                  onChange={(e) => setPreview2W(Number(e.target.value))}
-                  className="w-12 px-2 py-1 border border-slate-300 rounded text-slate-900"
-                />
-                <span>4W:</span>
-                <input
-                  type="number"
-                  min={0}
-                  value={preview4W}
-                  onChange={(e) => setPreview4W(Number(e.target.value))}
-                  className="w-12 px-2 py-1 border border-slate-300 rounded text-slate-900"
-                />
-              </div>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
-              <div className="p-3 rounded-lg bg-slate-50">
-                <p className="text-slate-500">Fixed Charges</p>
-                <p className="font-semibold text-slate-900 mt-0.5">{formatINR(fixedPaise)}</p>
-              </div>
-              <div className="p-3 rounded-lg bg-slate-50">
-                <p className="text-slate-500">BHK Charges ({previewBhk})</p>
-                <p className="font-semibold text-slate-900 mt-0.5">{formatINR(bhkPaise)}</p>
-              </div>
-              <div className="p-3 rounded-lg bg-slate-50">
-                <p className="text-slate-500">Parking Charges</p>
-                <p className="font-semibold text-slate-900 mt-0.5">{formatINR(twoWPaise + fourWPaise)}</p>
-              </div>
-              <div className="p-3 rounded-lg bg-slate-50">
-                <p className="text-slate-500">Additional Charges</p>
-                <p className="font-semibold text-slate-900 mt-0.5">{formatINR(additionalPaise)}</p>
-              </div>
-              <div className="p-3 rounded-lg bg-slate-50">
-                <p className="text-slate-500">Approved Discounts</p>
-                <p className="font-semibold text-emerald-700 mt-0.5">-{formatINR(discountPaise)}</p>
-              </div>
-              <div className="p-3 rounded-lg bg-blue-50 border border-blue-200">
-                <p className="text-blue-700 font-medium">Total Maintenance</p>
-                <p className="font-bold text-[#2563EB] text-sm mt-0.5">{formatINR(totalPaise)}</p>
-              </div>
-            </div>
+      <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-100 flex items-start gap-2">
+          <History className="w-4 h-4 text-slate-400 mt-0.5" />
+          <p className="text-xs text-slate-500 leading-relaxed">
+            Rates are historical. Use <span className="font-medium text-slate-700">Revise Rate</span> to close the
+            current record and add a new effective rate. Deactivated records are ignored when generating new bills.
+          </p>
+        </div>
+
+        {loading && charges.length === 0 ? (
+          <div className="p-12 flex items-center justify-center gap-2 text-sm text-slate-500">
+            <Loader2 className="w-4 h-4 animate-spin" /> Loading charges...
           </div>
-
-          {/* Rules Table */}
-          <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-500 uppercase">
+        ) : charges.length === 0 ? (
+          <div className="p-12 text-center">
+            <div className="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+              <FileSpreadsheet className="w-6 h-6" />
+            </div>
+            <h3 className="text-sm font-semibold text-slate-900">No charges configured</h3>
+            <p className="text-xs text-slate-500 mt-1">Add a charge category to start generating bills.</p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                 <tr>
-                  <th className="px-4 py-3">Rule</th>
-                  <th className="px-4 py-3">Type</th>
-                  <th className="px-4 py-3">Amount</th>
-                  <th className="px-4 py-3">Effective</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Action</th>
+                  <th className="text-left font-medium px-5 py-3">Charge</th>
+                  <th className="text-left font-medium px-4 py-3">Type</th>
+                  <th className="text-left font-medium px-4 py-3">Calculation</th>
+                  <th className="text-right font-medium px-4 py-3">Rate</th>
+                  <th className="text-left font-medium px-4 py-3">Effective Period</th>
+                  <th className="text-left font-medium px-4 py-3">Status</th>
+                  <th className="text-right font-medium px-5 py-3">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {rules.map((r) => (
-                  <tr key={r.id} className="hover:bg-slate-50">
-                    <td className="px-4 py-3">
-                      <p className="font-medium text-slate-900">{r.ruleName}</p>
-                      <p className="text-xs text-slate-500">
-                        BHK: {r.applicableBhk} • {r.occupancyCategory === 'OWNER' ? 'Owner' : r.occupancyCategory === 'NON_OWNER' ? 'Non-Owner (Rent)' : 'All'} • Wings: {r.applicableWings}
-                      </p>
-                    </td>
-                    <td className="px-4 py-3 text-xs text-slate-600">{r.chargeType.replace(/_/g, ' ')}</td>
-                    <td className="px-4 py-3 font-medium text-slate-900">{formatINR(r.amountPaise)}</td>
-                    <td className="px-4 py-3 text-xs text-slate-600">{r.effectiveDate}</td>
-                    <td className="px-4 py-3">
-                      <StatusBadge status={r.status} />
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => handleToggle(r.id)}
-                        className="inline-flex items-center gap-1 text-xs text-slate-600 hover:text-[#2563EB] cursor-pointer"
+                {charges.map((c) => (
+                  <tr key={c.charge_id} className="hover:bg-slate-50/60">
+                    <td className="px-5 py-3.5 font-medium text-slate-900">{c.charge_name}</td>
+                    <td className="px-4 py-3.5">
+                      <span
+                        className={`inline-flex px-2 py-0.5 rounded-md text-xs font-medium ${
+                          c.charge_type === 'Common'
+                            ? 'bg-slate-100 text-slate-700'
+                            : 'bg-violet-50 text-violet-700'
+                        }`}
                       >
-                        <Power className="w-3.5 h-3.5" />
-                        {r.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
-                      </button>
+                        {c.charge_type}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3.5 text-slate-600">{CALC_LABEL[c.calculation_type]}</td>
+                    <td className="px-4 py-3.5 text-right font-semibold text-slate-900">
+                      {formatINR(c.rate)}
+                    </td>
+                    <td className="px-4 py-3.5 text-xs text-slate-500 whitespace-nowrap">
+                      {c.effective_from} → {c.effective_until ?? 'ongoing'}
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <StatusBadge status={c.is_active ? 'Active' : 'Inactive'} />
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openRevise(c)}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                        >
+                          <TrendingUp className="w-3.5 h-3.5" /> Revise Rate
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void toggleActive(c)}
+                          disabled={busyId === c.charge_id}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-medium disabled:opacity-50 ${
+                            c.is_active
+                              ? 'border-red-200 text-red-600 hover:bg-red-50'
+                              : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'
+                          }`}
+                        >
+                          {busyId === c.charge_id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Power className="w-3.5 h-3.5" />
+                          )}
+                          {c.is_active ? 'Deactivate' : 'Activate'}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        </div>
+        )}
       </div>
-        </>
+
+      {addOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">Add Maintenance Charge</h2>
+                <p className="text-xs text-slate-500 mt-0.5">Define a new charge category and its rate.</p>
+              </div>
+              <button type="button" onClick={() => setAddOpen(false)} className="text-slate-400 hover:text-slate-700">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={submitAdd} className="p-5 space-y-4">
+              {formError && (
+                <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                  {formError}
+                </div>
+              )}
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Charge name</label>
+                <input
+                  required
+                  minLength={2}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100"
+                  placeholder="e.g. Sink Fund"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Charge type</label>
+                  <select
+                    value={chargeType}
+                    onChange={(e) => setChargeType(e.target.value as 'Common' | 'Dependent')}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100"
+                  >
+                    <option value="Common">Common</option>
+                    <option value="Dependent">Dependent</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Calculation</label>
+                  <select
+                    value={calcType}
+                    onChange={(e) => setCalcType(e.target.value as Charge['calculation_type'])}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100"
+                  >
+                    <option value="Fixed_Per_Flat">Fixed per flat</option>
+                    <option value="Per_BHK">Per BHK</option>
+                    <option value="Per_Vehicle">Per vehicle</option>
+                  </select>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Rate (₹)</label>
+                  <input
+                    required
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={rate}
+                    onChange={(e) => setRate(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100"
+                    placeholder="300"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Effective from</label>
+                  <input
+                    required
+                    type="date"
+                    value={effectiveFrom}
+                    onChange={(e) => setEffectiveFrom(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100"
+                  />
+                </div>
+              </div>
+              <label className="flex items-center gap-2 text-sm text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={active}
+                  onChange={(e) => setActive(e.target.checked)}
+                  className="rounded border-slate-300"
+                />
+                Active for new bills
+              </label>
+              {calcType === 'Per_Vehicle' && (
+                <p className="text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+                  For vehicle charges, include &quot;Two&quot;/&quot;2&quot; or &quot;Four&quot;/&quot;4&quot; in the charge
+                  name so bill generation uses the correct vehicle count.
+                </p>
+              )}
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setAddOpen(false)}
+                  className="px-4 py-2 rounded-lg border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#2563EB] text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+                >
+                  {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+                  Add Charge
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {revising && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">Revise Rate</h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {revising.charge_name} · current rate {formatINR(revising.rate)}
+                </p>
+              </div>
+              <button type="button" onClick={() => setRevising(null)} className="text-slate-400 hover:text-slate-700">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={submitRevise} className="p-5 space-y-4">
+              {formError && (
+                <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                  {formError}
+                </div>
+              )}
+              <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800">
+                The existing rate record will end the day before the new effective date and remain preserved for
+                historical bills.
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">New rate (₹)</label>
+                  <input
+                    required
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={newRate}
+                    onChange={(e) => setNewRate(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Effective from</label>
+                  <input
+                    required
+                    type="date"
+                    min={nextDay(revising.effective_from)}
+                    value={reviseFrom}
+                    onChange={(e) => setReviseFrom(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100"
+                  />
+                </div>
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setRevising(null)}
+                  className="px-4 py-2 rounded-lg border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#2563EB] text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+                >
+                  {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+                  Save New Rate
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );

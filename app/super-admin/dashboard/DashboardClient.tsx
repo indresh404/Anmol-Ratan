@@ -1,70 +1,76 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   Building2,
-  Layers,
-  Home,
   Users,
-  UserCheck,
-  UserX,
+  ShieldCheck,
+  ClipboardList,
+  Receipt,
+  CreditCard,
   AlertTriangle,
-  ShieldAlert,
-  CheckCircle2,
-  Database,
-  Activity,
+  Wallet,
   ArrowRight,
+  FileSpreadsheet,
+  RefreshCw,
+  Loader2,
 } from 'lucide-react';
 import { PageHeader } from '@/components/super-admin/PageHeader';
 import { StatCard } from '@/components/super-admin/StatCard';
+import { StatusBadge } from '@/components/super-admin/StatusBadge';
 import { formatINR } from '@/lib/super-admin/money';
 
 interface DashboardData {
   stats: {
-    totalWings: number;
-    totalFloors: number;
     totalFlats: number;
-    occupiedFlats: number;
-    totalResidents: number;
+    activeResidents: number;
     activeAdmins: number;
-    inactiveAccounts: number;
-    systemAlerts: number;
-    yearPaidCount: number;
-    yearUnpaidCount: number;
-    yearPaidPaise: number;
-    yearOutstandingPaise: number;
+    pendingAssignments: number;
+    totalBills: number;
+    paidBills: number;
+    unpaidBills: number;
+    overdueBills: number;
+    pendingPayments: number;
+    activeCharges: number;
+    totalBilled: number;
+    totalCollected: number;
+    totalOutstanding: number;
   };
-  society: {
-    societyName: string;
-    buildingName: string;
-    city: string;
-    financialYear: string;
-    billingCycle: string;
-  };
-  configStatus: {
-    maintenanceRulesCount: number;
-    interestEnabled: boolean;
-    interestRateBps: number;
-  };
-  recentActivities: {
+  recentPayments: Array<{
     id: string;
-    actor: string;
-    action: string;
-    module: string;
-    timestamp: string;
-  }[];
-  lastBackup: {
+    residentName: string;
+    billLabel: string;
+    amount: number;
+    method: string;
+    status: string;
+    submittedAt: string;
+  }>;
+  recentAssignments: Array<{
+    id: string;
+    residentName: string;
+    flatLabel: string;
     status: string;
     createdAt: string;
-    destination: string;
-  } | null;
-  accountDistribution: {
-    activeAdmins: number;
-    inactiveAdmins: number;
-    activeResidents: number;
-    inactiveResidents: number;
-  };
+  }>;
+}
+
+const QUICK_LINKS = [
+  { label: 'Manage Flats & Wings', href: '/super-admin/rooms', icon: Building2 },
+  { label: 'Review Assignments', href: '/super-admin/flat-management', icon: ClipboardList },
+  { label: 'Maintenance Charges', href: '/super-admin/maintenance-rules', icon: FileSpreadsheet },
+  { label: 'Generate Monthly Bills', href: '/super-admin/financial-controls', icon: Receipt },
+  { label: 'Verify Payments', href: '/super-admin/payments', icon: CreditCard },
+];
+
+function formatDate(value: string): string {
+  return new Date(value).toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 }
 
 export function DashboardClient() {
@@ -72,222 +78,242 @@ export function DashboardClient() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    fetch('/api/super-admin/dashboard')
-      .then((res) => {
-        if (!res.ok) throw new Error('Failed to load dashboard');
-        return res.json();
-      })
-      .then((json) => {
-        setData(json);
-        setLoading(false);
-      })
-      .catch((err) => {
-        setError(err.message);
-        setLoading(false);
-      });
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const res = await fetch('/api/super-admin/dashboard', { cache: 'no-store' });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json?.error || 'Failed to load dashboard.');
+      setData(json as DashboardData);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load dashboard.');
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  if (loading) {
-    return (
-      <div className="space-y-4">
-        <div className="h-8 w-64 bg-slate-200 rounded animate-pulse" />
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {Array.from({ length: 8 }).map((_, i) => (
-            <div key={i} className="h-28 bg-white rounded-xl border border-slate-200 animate-pulse" />
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  if (error || !data) {
-    return (
-      <div className="bg-red-50 border border-red-200 rounded-xl p-6 text-sm text-red-700">
-        {error || 'Unable to load dashboard data.'}
-      </div>
-    );
-  }
-
-  const { stats, society, configStatus, recentActivities, lastBackup, accountDistribution } = data;
-  const totalAccounts =
-    accountDistribution.activeAdmins +
-    accountDistribution.inactiveAdmins +
-    accountDistribution.activeResidents +
-    accountDistribution.inactiveResidents;
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   return (
-    <div className="space-y-6">
+    <div>
       <PageHeader
-        title="Super Admin Dashboard"
-        description={`${society.societyName} • FY ${society.financialYear}`}
+        title="Overview Dashboard"
+        description="Live view of flats, residents, assignments, bills and manual payments."
         actions={
-          <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
-            Live Supabase Data
-          </span>
+          <button
+            type="button"
+            onClick={() => void load()}
+            disabled={loading}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+          >
+            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+            Refresh
+          </button>
         }
       />
 
-      {/* 8 Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard title="Total Wings" value={stats.totalWings} icon={Building2} tone="blue" />
-        <StatCard title="Total Floors" value={stats.totalFloors} icon={Layers} tone="blue" />
-        <StatCard
-          title="Total Flats"
-          value={stats.totalFlats}
-          subtitle={`${stats.occupiedFlats} occupied`}
-          icon={Home}
-          tone="emerald"
-        />
-        <StatCard title="Total Residents" value={stats.totalResidents} icon={Users} tone="blue" />
-        <StatCard title="Active Admins" value={stats.activeAdmins} icon={UserCheck} tone="emerald" />
-        <StatCard title="Inactive Accounts" value={stats.inactiveAccounts} icon={UserX} tone="slate" />
-        <StatCard
-          title="Payments Received"
-          value={stats.yearPaidCount}
-          subtitle={`${stats.yearUnpaidCount} months unpaid to date`}
-          icon={ShieldAlert}
-          tone={stats.yearUnpaidCount > 0 ? 'amber' : 'emerald'}
-        />
-        <StatCard
-          title="System Alerts"
-          value={stats.systemAlerts}
-          icon={AlertTriangle}
-          tone={stats.systemAlerts > 0 ? 'amber' : 'emerald'}
-        />
-      </div>
-
-      {/* Configuration Statuses & Account Distribution */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-          <h3 className="text-sm font-semibold text-slate-900">Configuration Status</h3>
-          <div className="space-y-3 text-sm">
-            <div className="flex items-center justify-between p-3 rounded-lg bg-slate-50">
-              <div>
-                <p className="font-medium text-slate-800">Maintenance Rules</p>
-                <p className="text-xs text-slate-500">{configStatus.maintenanceRulesCount} active rules</p>
-              </div>
-              <Link href="/super-admin/maintenance-rules" className="text-xs text-[#2563EB] font-medium hover:underline">
-                Manage
-              </Link>
-            </div>
-
-            <div className="flex items-center justify-between p-3 rounded-lg bg-slate-50">
-              <div>
-                <p className="font-medium text-slate-800">Interest Settings</p>
-                <p className="text-xs text-slate-500">
-                  {configStatus.interestEnabled
-                    ? `Enabled (${(configStatus.interestRateBps / 100).toFixed(2)}% p.a.)`
-                    : 'Disabled'}
-                </p>
-              </div>
-              <Link href="/super-admin/interest-settings" className="text-xs text-[#2563EB] font-medium hover:underline">
-                Configure
-              </Link>
-            </div>
-
-            <div className="flex items-center justify-between p-3 rounded-lg bg-slate-50">
-              <div>
-                <p className="font-medium text-slate-800">Yearly Payment Status</p>
-                <p className="text-xs text-slate-500">{stats.yearPaidCount} paid · {stats.yearUnpaidCount} unpaid this year</p>
-              </div>
-              <Link href="/super-admin/financial-controls" className="text-xs text-[#2563EB] font-medium hover:underline">
-                View status
-              </Link>
-            </div>
-          </div>
+      {error && (
+        <div className="mb-5 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
+          <span>{error}</span>
         </div>
+      )}
 
-        {/* Account Distribution Chart */}
-        <div className="bg-white rounded-xl border border-slate-200 p-5">
-          <h3 className="text-sm font-semibold text-slate-900 mb-4">Account Distribution</h3>
-          <div className="space-y-3">
-            {[
-              { label: 'Active Admins', count: accountDistribution.activeAdmins, color: 'bg-[#2563EB]' },
-              { label: 'Inactive Admins', count: accountDistribution.inactiveAdmins, color: 'bg-slate-400' },
-              { label: 'Active Residents', count: accountDistribution.activeResidents, color: 'bg-emerald-500' },
-              { label: 'Inactive Residents', count: accountDistribution.inactiveResidents, color: 'bg-amber-400' },
-            ].map((item) => {
-              const pct = totalAccounts > 0 ? Math.round((item.count / totalAccounts) * 100) : 0;
-              return (
-                <div key={item.label}>
-                  <div className="flex justify-between text-xs mb-1">
-                    <span className="text-slate-600">{item.label}</span>
-                    <span className="font-medium text-slate-900">{item.count} ({pct}%)</span>
+      {!data && loading ? (
+        <div className="bg-white rounded-xl border border-slate-200 p-12 flex items-center justify-center gap-2 text-sm text-slate-500">
+          <Loader2 className="w-4 h-4 animate-spin" /> Loading dashboard...
+        </div>
+      ) : data ? (
+        <>
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-5">
+            <StatCard
+              title="Total Flats"
+              value={data.stats.totalFlats}
+              subtitle={`${data.stats.activeResidents} active residents`}
+              icon={Building2}
+              tone="blue"
+            />
+            <StatCard
+              title="Pending Assignments"
+              value={data.stats.pendingAssignments}
+              subtitle="Awaiting approval"
+              icon={ClipboardList}
+              tone={data.stats.pendingAssignments > 0 ? 'amber' : 'slate'}
+            />
+            <StatCard
+              title="Pending Payments"
+              value={data.stats.pendingPayments}
+              subtitle="Manual submissions to verify"
+              icon={CreditCard}
+              tone={data.stats.pendingPayments > 0 ? 'amber' : 'slate'}
+            />
+            <StatCard
+              title="Outstanding Dues"
+              value={formatINR(data.stats.totalOutstanding)}
+              subtitle={`${data.stats.unpaidBills} unpaid bills`}
+              icon={AlertTriangle}
+              tone={data.stats.overdueBills > 0 ? 'red' : 'amber'}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
+            <StatCard
+              title="Total Billed"
+              value={formatINR(data.stats.totalBilled)}
+              subtitle={`${data.stats.totalBills} bills generated`}
+              icon={Receipt}
+              tone="slate"
+            />
+            <StatCard
+              title="Approved Collections"
+              value={formatINR(data.stats.totalCollected)}
+              subtitle={`${data.stats.paidBills} bills marked paid`}
+              icon={Wallet}
+              tone="emerald"
+            />
+            <StatCard
+              title="Active Admins"
+              value={data.stats.activeAdmins}
+              subtitle="Can manage society operations"
+              icon={ShieldCheck}
+              tone="blue"
+            />
+            <StatCard
+              title="Active Charges"
+              value={data.stats.activeCharges}
+              subtitle="Used for new bill generation"
+              icon={FileSpreadsheet}
+              tone="slate"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
+            <div className="xl:col-span-2 space-y-5">
+              <section className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+                <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                  <div>
+                    <h3 className="text-sm font-semibold text-slate-900">Recent Payment Submissions</h3>
+                    <p className="text-xs text-slate-500">Manual payments submitted by residents.</p>
                   </div>
-                  <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-                    <div className={`h-full ${item.color} rounded-full`} style={{ width: `${pct}%` }} />
+                  <Link
+                    href="/super-admin/payments"
+                    className="text-xs font-medium text-[#2563EB] hover:underline inline-flex items-center gap-1"
+                  >
+                    Verify payments <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+                {data.recentPayments.length === 0 ? (
+                  <p className="px-5 py-8 text-sm text-slate-500 text-center">No payment submissions yet.</p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                        <tr>
+                          <th className="text-left font-medium px-5 py-3">Resident</th>
+                          <th className="text-left font-medium px-4 py-3">Bill</th>
+                          <th className="text-left font-medium px-4 py-3">Amount</th>
+                          <th className="text-left font-medium px-4 py-3">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {data.recentPayments.map((p) => (
+                          <tr key={p.id}>
+                            <td className="px-5 py-3">
+                              <p className="font-medium text-slate-800">{p.residentName}</p>
+                              <p className="text-xs text-slate-500">{formatDate(p.submittedAt)}</p>
+                            </td>
+                            <td className="px-4 py-3 text-slate-600">
+                              <p>{p.billLabel}</p>
+                              <p className="text-xs text-slate-400">{p.method}</p>
+                            </td>
+                            <td className="px-4 py-3 font-medium text-slate-800">{formatINR(p.amount)}</td>
+                            <td className="px-4 py-3">
+                              <StatusBadge status={p.status} />
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
+                )}
+              </section>
+
+              <section className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+                <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                  <div>
+                    <h3 className="text-sm font-semibold text-slate-900">Recent Flat Requests</h3>
+                    <p className="text-xs text-slate-500">Resident flat assignment requests.</p>
+                  </div>
+                  <Link
+                    href="/super-admin/flat-management"
+                    className="text-xs font-medium text-[#2563EB] hover:underline inline-flex items-center gap-1"
+                  >
+                    Review requests <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
                 </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* System Health & Backup */}
-        <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-          <h3 className="text-sm font-semibold text-slate-900">System Health & Backup</h3>
-          <div className="space-y-3">
-            <div className="flex items-center gap-3 p-3 rounded-lg bg-emerald-50 border border-emerald-200">
-              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-              <div>
-                <p className="text-xs font-semibold text-emerald-900">All Services Operational</p>
-                <p className="text-[11px] text-emerald-700">Supabase database and verified session active</p>
-              </div>
+                {data.recentAssignments.length === 0 ? (
+                  <p className="px-5 py-8 text-sm text-slate-500 text-center">No assignment requests yet.</p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                        <tr>
+                          <th className="text-left font-medium px-5 py-3">Resident</th>
+                          <th className="text-left font-medium px-4 py-3">Flat</th>
+                          <th className="text-left font-medium px-4 py-3">Status</th>
+                          <th className="text-left font-medium px-4 py-3">Requested</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {data.recentAssignments.map((a) => (
+                          <tr key={a.id}>
+                            <td className="px-5 py-3 font-medium text-slate-800">{a.residentName}</td>
+                            <td className="px-4 py-3 text-slate-600">{a.flatLabel}</td>
+                            <td className="px-4 py-3">
+                              <StatusBadge status={a.status} />
+                            </td>
+                            <td className="px-4 py-3 text-xs text-slate-500">{formatDate(a.createdAt)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
             </div>
 
-            <div className="flex items-start gap-3 p-3 rounded-lg bg-slate-50">
-              <Database className="w-4 h-4 text-[#2563EB] mt-0.5 shrink-0" />
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-slate-800">Last Backup</p>
-                <p className="text-[11px] text-slate-500 truncate">
-                  {lastBackup ? `${lastBackup.status} • ${new Date(lastBackup.createdAt).toLocaleString()}` : 'No backups yet'}
-                </p>
+            <aside className="bg-white rounded-xl border border-slate-200 shadow-xs p-5 h-fit">
+              <h3 className="text-sm font-semibold text-slate-900">Quick Actions</h3>
+              <p className="text-xs text-slate-500 mt-0.5">Jump to common Super Admin tasks.</p>
+              <div className="mt-4 space-y-2">
+                {QUICK_LINKS.map((link) => {
+                  const Icon = link.icon;
+                  return (
+                    <Link
+                      key={link.href}
+                      href={link.href}
+                      className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg border border-slate-200 text-sm text-slate-700 hover:border-blue-300 hover:bg-blue-50/50 transition-colors"
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <Icon className="w-4 h-4 text-[#2563EB]" />
+                        {link.label}
+                      </span>
+                      <ArrowRight className="w-4 h-4 text-slate-400" />
+                    </Link>
+                  );
+                })}
               </div>
-            </div>
-
-            <div className="flex items-start gap-3 p-3 rounded-lg bg-slate-50">
-              <Activity className="w-4 h-4 text-[#2563EB] mt-0.5 shrink-0" />
-              <div>
-                <p className="text-xs font-semibold text-slate-800">Paid / Outstanding this year</p>
-                <p className="text-[11px] text-slate-500">
-                  {formatINR(stats.yearPaidPaise)} received · {formatINR(stats.yearOutstandingPaise)} outstanding
-                </p>
+              <div className="mt-5 rounded-lg bg-slate-50 border border-slate-200 p-3 text-xs text-slate-600 leading-relaxed">
+                <p className="font-semibold text-slate-800 mb-1">Workflow reminder</p>
+                Residents can only be billed after their flat assignment is approved. Approving a payment marks a bill Paid only when the full bill amount is covered.
               </div>
-            </div>
+            </aside>
           </div>
-        </div>
-      </div>
-
-      {/* Recent audit activity */}
-      <div className="grid grid-cols-1">
-        <div className="bg-white rounded-xl border border-slate-200 p-5">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-semibold text-slate-900">Recent Audit Activities</h3>
-            <Link
-              href="/super-admin/audit-logs"
-              className="inline-flex items-center gap-1 text-xs font-medium text-[#2563EB] hover:underline"
-            >
-              Audit Logs <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
-          <div className="divide-y divide-slate-100">
-            {recentActivities.map((log) => (
-              <div key={log.id} className="py-3 flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-slate-900 truncate">{log.action}</p>
-                  <p className="text-[11px] text-slate-500 truncate">
-                    {log.actor} • {log.module}
-                  </p>
-                </div>
-                <span className="text-[11px] text-slate-400 shrink-0">
-                  {new Date(log.timestamp).toLocaleDateString()}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
+        </>
+      ) : null}
     </div>
   );
 }

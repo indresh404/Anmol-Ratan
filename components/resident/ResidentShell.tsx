@@ -126,25 +126,6 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
           }
         }
 
-        // Legacy phone/password mock session (kept for existing residents).
-        const legacyRes = await fetch("/api/auth/session");
-        const legacy = legacyRes.ok ? await legacyRes.json() : null;
-        if (!active) return;
-
-        if (legacy?.user && legacy.user.role === "RESIDENT") {
-          const profile: ResidentProfile = {
-            name: legacy.user.name,
-            phone: legacy.user.phone || "",
-            wing: legacy.user.wing || "A",
-            flatNumber: legacy.user.flatNumber || "101",
-            authMethod: "Phone",
-            approved: true,
-          };
-          setResidentSession(profile);
-          setResident(profile);
-          return;
-        }
-
         const localProfile = getResidentSession();
         if (localProfile) {
           const normalized: ResidentProfile = {
@@ -282,7 +263,6 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
     } catch {
       // Ignore if there is no Supabase session.
     }
-    await fetch("/api/auth/session", { method: "DELETE" }).catch(() => {});
     clearResidentSession();
     setResident(null);
     setLogoutOpen(false);

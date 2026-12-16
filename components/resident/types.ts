@@ -15,7 +15,7 @@ export interface ResidentProfile {
   flatNumber: string;
   authMethod: AuthMethod;
   approved: boolean;
-  occupancyType?: "Owner" | "Rent";
+  occupancyType?: "Owner" | "Tenant";
   email?: string;
 }
 

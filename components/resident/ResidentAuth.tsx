@@ -37,7 +37,7 @@ const ONBOARDING_STEPS = [
   { id: 2, label: "Phone Number" },
   { id: 3, label: "Select Wing" },
   { id: 4, label: "Select Flat" },
-  { id: 5, label: "Owner / Rent" },
+  { id: 5, label: "Owner / Tenant" },
 ] as const;
 
 const inputClass =
@@ -56,7 +56,7 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
   const [phone, setPhone] = useState("");
   const [wing, setWing] = useState<WingOption | "">("");
   const [roomNumber, setRoomNumber] = useState("");
-  const [occupancyType, setOccupancyType] = useState<"Owner" | "Rent" | null>(
+  const [occupancyType, setOccupancyType] = useState<"Owner" | "Tenant" | null>(
     null
   );
   const [wingsRooms, setWingsRooms] = useState<WingRoomItem[]>([]);
@@ -114,7 +114,7 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
             approved: data.roomMapping?.approved === true,
             occupancyType: currentMapping.occupancy_type as
               | "Owner"
-              | "Rent"
+              | "Tenant"
               | undefined,
             email: data.user.email,
           });
@@ -131,7 +131,7 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
           setWing(currentMapping.rooms.wing as WingOption);
           setRoomNumber(currentMapping.rooms.room_number);
           setOccupancyType(
-            (currentMapping.occupancy_type as "Owner" | "Rent") || null
+            (currentMapping.occupancy_type as "Owner" | "Tenant") || null
           );
         } else {
           setWing("");
@@ -298,7 +298,7 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
       return;
     }
     if (!occupancyType) {
-      setErrorMsg("Please choose whether you are the Owner or on Rent.");
+      setErrorMsg("Please choose whether you are the Owner or a Tenant.");
       return;
     }
 
@@ -331,7 +331,7 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
         flatNumber: data.pendingRoomMapping.rooms.room_number,
         authMethod: "Google",
         approved: data.pendingRoomMapping.approved === true,
-        occupancyType: data.pendingRoomMapping.occupancy_type as "Owner" | "Rent",
+        occupancyType: data.pendingRoomMapping.occupancy_type as "Owner" | "Tenant",
         email: data.user.email,
       });
     } catch {
@@ -631,16 +631,16 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
                   </div>
                 )}
 
-                {/* Step 5: Owner or Rent */}
+                {/* Step 5: Owner or Tenant */}
                 {wizardStep === 5 && (
                   <div className="space-y-4">
                     <div>
                       <label className="block text-sm font-semibold text-slate-800 mb-2">
-                        Are you the Owner or on Rent?{" "}
+                        Are you the Owner or a Tenant?{" "}
                         <span className="text-red-500">*</span>
                       </label>
                       <div className="grid grid-cols-2 gap-3">
-                        {(["Owner", "Rent"] as const).map((type) => (
+                        {(["Owner", "Tenant"] as const).map((type) => (
                           <button
                             key={type}
                             type="button"

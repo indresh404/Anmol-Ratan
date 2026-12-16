@@ -31,11 +31,11 @@ export interface SuperAdminAuthState {
 }
 
 interface UserProfileRow {
-  id: string;
+  user_id: string;
   email: string | null;
   name: string | null;
-  user_type: 'SuperAdmin' | 'Admin' | 'Resident' | null;
-  active: boolean | null;
+  type: 'super_admin' | 'admin' | 'resident' | null;
+  status: 'active' | 'inactive' | null;
 }
 
 /**
@@ -69,8 +69,8 @@ export const getSuperAdminAuthState = cache(async (): Promise<SuperAdminAuthStat
     const admin = getSupabaseAdminClient();
     const { data: profileData, error: profileError } = await admin
       .from('users')
-      .select('id, email, name, user_type, active')
-      .eq('id', user.id)
+      .select('user_id, email, name, type, status')
+      .eq('user_id', user.id)
       .maybeSingle();
 
     if (profileError) {
@@ -81,14 +81,23 @@ export const getSuperAdminAuthState = cache(async (): Promise<SuperAdminAuthStat
     const profile = profileData as UserProfileRow | null;
     const verifiedTotpFactorId = factorsData?.totp?.[0]?.id ?? null;
     const authEmail = (user.email || '').toLowerCase();
+    const role =
+      profile?.type === 'super_admin'
+        ? 'SuperAdmin'
+        : profile?.type === 'admin'
+          ? 'Admin'
+          : profile?.type === 'resident'
+            ? 'Resident'
+            : null;
+    const active = profile?.status === 'active';
 
     return {
       userId: user.id,
       email: (profile?.email || authEmail).toLowerCase(),
       name: profile?.name || authEmail || 'Super Admin',
-      role: profile?.user_type ?? null,
-      active: profile?.active === true,
-      isSuperAdmin: profile?.user_type === 'SuperAdmin' && profile?.active === true,
+      role,
+      active,
+      isSuperAdmin: profile?.type === 'super_admin' && active,
       currentLevel: (aalData?.currentLevel as AssuranceLevel) ?? null,
       nextLevel: (aalData?.nextLevel as AssuranceLevel) ?? null,
       hasVerifiedTotp: Boolean(verifiedTotpFactorId),

@@ -13,6 +13,29 @@ export interface SuperAdminProfile {
   profile_completed?: boolean;
 }
 
+interface RawAccountRow {
+  user_id: string;
+  email: string;
+  name: string | null;
+  type: 'super_admin' | 'admin' | 'resident';
+  status: 'active' | 'inactive';
+}
+
+function mapAccount(row: RawAccountRow): SuperAdminProfile {
+  return {
+    id: row.user_id,
+    email: row.email,
+    name: row.name,
+    user_type:
+      row.type === 'super_admin'
+        ? 'SuperAdmin'
+        : row.type === 'admin'
+          ? 'Admin'
+          : 'Resident',
+    active: row.status === 'active',
+  };
+}
+
 export class AccountError extends Error {
   code: 'USER_NOT_FOUND' | 'ROLE_REVOKE_FAILED';
   constructor(code: AccountError['code'], message: string) {
@@ -33,10 +56,10 @@ export function isMissingSchemaError(error: unknown): boolean {
   const message = String(err.message || '');
   if (code === '42P01' || code === 'PGRST205') return true;
   return (
-    /Could not find the table ['"]?public\.(users|rooms|user_rooms|super_admin_settings|maintenance_payments|auth_audit_logs)/i.test(
+    /Could not find the table ['"]?public\.(users|resident_details|flats|flat_assignments|maintenance_charges|maintenance_bills|bill_items|payments|auth_audit_logs)/i.test(
       message
     ) ||
-    /relation ['"]?public\.(users|rooms|user_rooms|super_admin_settings|maintenance_payments|auth_audit_logs)['"]? does not exist/i.test(
+    /relation ['"]?public\.(users|resident_details|flats|flat_assignments|maintenance_charges|maintenance_bills|bill_items|payments|auth_audit_logs)['"]? does not exist/i.test(
       message
     )
   );
@@ -61,7 +84,7 @@ export async function getProfileByEmail(emailInput: string): Promise<SuperAdminP
   const email = normalizeEmail(emailInput);
   const { data, error } = await admin
     .from('users')
-    .select('id, email, name, user_type, active, profile_completed')
+    .select('user_id, email, name, type, status')
     .eq('email', email)
     .maybeSingle();
 
@@ -70,7 +93,7 @@ export async function getProfileByEmail(emailInput: string): Promise<SuperAdminP
     wrapped.code = error.code;
     throw wrapped;
   }
-  return (data as SuperAdminProfile | null) ?? null;
+  return data ? mapAccount(data as RawAccountRow) : null;
 }
 
 /**
@@ -122,30 +145,31 @@ export async function revokeSuperAdminAccess(params: {
   const admin = getSupabaseAdminClient();
   const { data, error } = await admin
     .from('users')
-    .select('id, email, name, user_type, active')
-    .eq('id', params.userId)
+    .select('user_id, email, name, type, status')
+    .eq('user_id', params.userId)
     .maybeSingle();
 
   if (error) throw new Error(error.message);
-  const profile = data as SuperAdminProfile | null;
+  const profile = data ? mapAccount(data as RawAccountRow) : null;
   if (!profile || profile.user_type !== 'SuperAdmin') {
     throw new AccountError('USER_NOT_FOUND', 'Super Admin account not found.');
   }
 
-  const { data: updated, error: updateError } = await admin
+  const { data: updatedRow, error: updateError } = await admin
     .from('users')
-    .update({ user_type: 'Resident', active: false })
-    .eq('id', params.userId)
-    .eq('user_type', 'SuperAdmin')
-    .select('id, email, name, user_type, active')
+    .update({ type: 'resident', status: 'inactive' })
+    .eq('user_id', params.userId)
+    .eq('type', 'super_admin')
+    .select('user_id, email, name, type, status')
     .single();
 
-  if (updateError || !updated) {
+  if (updateError || !updatedRow) {
     throw new AccountError(
       'ROLE_REVOKE_FAILED',
       updateError?.message || 'Could not revoke Super Admin access.'
     );
   }
+  const updated = mapAccount(updatedRow as RawAccountRow);
 
   const { error: banError } = await admin.auth.admin.updateUserById(params.userId, {
     ban_duration: '876000h',
@@ -154,8 +178,8 @@ export async function revokeSuperAdminAccess(params: {
     // Roll the role change back rather than leave an un-banned Super Admin.
     await admin
       .from('users')
-      .update({ user_type: 'SuperAdmin', active: profile.active })
-      .eq('id', params.userId);
+      .update({ type: 'super_admin', status: profile.active ? 'active' : 'inactive' })
+      .eq('user_id', params.userId);
     throw new AccountError(
       'ROLE_REVOKE_FAILED',
       'Could not revoke the Supabase Auth session for this account.'

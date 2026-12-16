@@ -15,11 +15,10 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Invalid or expired session' }, { status: 401 });
     }
 
-    const adminClient = getSupabaseAdminClient();
-    const { data, error } = await adminClient
-      .from('resident_registration_requests')
-      .select('id, status, rejection_reason')
-      .ilike('email', authUser.email.trim().toLowerCase())
+    const { data, error } = await getSupabaseAdminClient()
+      .from('flat_assignments')
+      .select('assignment_id, approval_status')
+      .eq('resident_id', authUser.id)
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle();
@@ -30,8 +29,8 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json(
       {
-        status: data?.status || null,
-        rejection_reason: data?.rejection_reason || null,
+        status: data?.approval_status ?? null,
+        rejection_reason: null,
       },
       { headers: { 'Cache-Control': 'no-store' } }
     );

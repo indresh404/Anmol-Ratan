@@ -39,7 +39,7 @@ export default function ResidentSettingsPage() {
   const [editPhone, setEditPhone] = useState("");
   const [editWing, setEditWing] = useState<WingOption | "">("");
   const [editRoom, setEditRoom] = useState("");
-  const [editOccupancy, setEditOccupancy] = useState<"Owner" | "Rent" | "">("");
+  const [editOccupancy, setEditOccupancy] = useState<"Owner" | "Tenant" | "">("");
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -89,7 +89,7 @@ export default function ResidentSettingsPage() {
               approved: data.roomMapping?.approved === true,
               occupancyType: mapping?.occupancy_type as
                 | "Owner"
-                | "Rent"
+                | "Tenant"
                 | undefined,
               email: data.user.email,
             };
@@ -155,7 +155,7 @@ export default function ResidentSettingsPage() {
       return;
     }
     if (!editOccupancy) {
-      setError("Please select whether you are the Owner or on Rent.");
+      setError("Please select whether you are the Owner or a Tenant.");
       return;
     }
 
@@ -218,7 +218,7 @@ export default function ResidentSettingsPage() {
         approved: data.roomMapping?.approved === true,
         occupancyType: (mapping?.occupancy_type || editOccupancy) as
           | "Owner"
-          | "Rent",
+          | "Tenant",
         email: data.user.email,
       };
       setResidentSession(updated);
@@ -453,13 +453,13 @@ export default function ResidentSettingsPage() {
             </div>
           </div>
 
-          {/* Owner / Rent */}
+          {/* Owner / Tenant */}
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1.5">
               I am the <span className="text-red-500">*</span>
             </label>
             <div className="grid grid-cols-2 gap-3 max-w-sm">
-              {(["Owner", "Rent"] as const).map((type) => {
+              {(["Owner", "Tenant"] as const).map((type) => {
                 const active = editOccupancy === type;
                 return (
                   <button

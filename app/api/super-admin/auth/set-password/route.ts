@@ -88,9 +88,9 @@ export async function POST(req: Request) {
     const admin = getSupabaseAdminClient();
     const { error: activateError } = await admin
       .from('users')
-      .update({ active: true, profile_completed: true })
-      .eq('id', user.id)
-      .eq('user_type', 'SuperAdmin');
+      .update({ status: 'active' })
+      .eq('user_id', user.id)
+      .eq('type', 'super_admin');
 
     if (activateError) throw new Error(activateError.message);
 

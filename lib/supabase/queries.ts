@@ -1,29 +1,33 @@
-import { getSupabaseServerClient } from './server';
 import { getSupabaseAdminClient } from './admin';
 
-export type UserType = 'SuperAdmin' | 'Admin' | 'Resident';
-export type BhkType = '1 BHK' | '2 BHK';
-export type OccupancyType = 'Owner' | 'Rent';
+export type UserType = 'super_admin' | 'admin' | 'resident';
+export type BhkType = string;
+export type OccupancyType = 'Owner' | 'Tenant';
+export type AssignmentStatus = 'Pending' | 'Approved' | 'Rejected';
 
 export interface DbUser {
   id: string;
+  user_id: string;
   email: string;
   name: string;
   phone: string;
-  user_type: UserType;
-  profile_completed: boolean;
+  type: UserType;
+  status: 'active' | 'inactive';
+  /** Kept for legacy screens. */
+  user_type: 'SuperAdmin' | 'Admin' | 'Resident';
+  /** Kept for legacy screens. */
   active: boolean;
+  /** True once the resident has created resident_details. */
+  profile_completed: boolean;
   created_at: string;
-  updated_at: string;
 }
 
 export interface DbWingRoom {
   id: string;
   wing: string;
   room_number: string;
-  bhk: BhkType;
-  created_at: string;
-  updated_at: string;
+  bhk: string;
+  created_at?: string;
 }
 
 export interface DbUserRoom {
@@ -32,25 +36,137 @@ export interface DbUserRoom {
   room_id: string;
   occupancy_type: OccupancyType;
   approved: boolean;
+  created_at?: string;
+  rooms: DbWingRoom;
+}
+
+interface RawUserRow {
+  user_id: string;
+  name: string | null;
+  email: string;
+  phone: string | null;
+  type: UserType;
+  status: 'active' | 'inactive';
   created_at: string;
-  updated_at: string;
-  rooms?: DbWingRoom;
+}
+
+interface RawResidentDetails {
+  resident_id: string;
+  occupancy_type: OccupancyType;
+  two_wheeler_count: number;
+  four_wheeler_count: number;
+}
+
+interface RawFlatRow {
+  flat_id: number | string;
+  wing: string;
+  room_no: string;
+  bhk: number;
+  created_at?: string;
+}
+
+interface RawAssignmentRow {
+  assignment_id: number | string;
+  resident_id: string;
+  flat_id: number | string;
+  approval_status: AssignmentStatus;
+  created_at?: string;
+  flats?: RawFlatRow | RawFlatRow[] | null;
+}
+
+const ROLE_LABEL: Record<UserType, DbUser['user_type']> = {
+  super_admin: 'SuperAdmin',
+  admin: 'Admin',
+  resident: 'Resident',
+};
+
+const ROLE_VALUE: Record<DbUser['user_type'], UserType> = {
+  SuperAdmin: 'super_admin',
+  Admin: 'admin',
+  Resident: 'resident',
+};
+
+export function roleToDb(value: DbUser['user_type']): UserType {
+  return ROLE_VALUE[value];
+}
+
+export function roleLabel(value: UserType): DbUser['user_type'] {
+  return ROLE_LABEL[value];
+}
+
+function mapFlat(flat: RawFlatRow): DbWingRoom {
+  return {
+    id: String(flat.flat_id),
+    wing: flat.wing,
+    room_number: flat.room_no,
+    bhk: `${flat.bhk} BHK`,
+    created_at: flat.created_at,
+  };
+}
+
+function mapUser(row: RawUserRow, profileCompleted: boolean): DbUser {
+  return {
+    id: row.user_id,
+    user_id: row.user_id,
+    email: row.email,
+    name: row.name ?? '',
+    phone: row.phone ?? '',
+    type: row.type,
+    status: row.status,
+    user_type: roleLabel(row.type),
+    active: row.status === 'active',
+    profile_completed: profileCompleted,
+    created_at: row.created_at,
+  };
+}
+
+async function getResidentDetailsRow(residentId: string): Promise<RawResidentDetails | null> {
+  const admin = getSupabaseAdminClient();
+  const { data, error } = await admin
+    .from('resident_details')
+    .select('resident_id, occupancy_type, two_wheeler_count, four_wheeler_count')
+    .eq('resident_id', residentId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data as RawResidentDetails | null) ?? null;
+}
+
+async function mapAssignment(
+  row: RawAssignmentRow,
+  occupancyType: OccupancyType = 'Owner'
+): Promise<DbUserRoom> {
+  const flat = Array.isArray(row.flats) ? row.flats[0] : row.flats;
+  return {
+    id: String(row.assignment_id),
+    user_id: row.resident_id,
+    room_id: String(row.flat_id),
+    occupancy_type: occupancyType,
+    approved: row.approval_status === 'Approved',
+    created_at: row.created_at,
+    rooms: flat
+      ? mapFlat(flat)
+      : { id: String(row.flat_id), wing: '', room_number: '', bhk: '' },
+  };
 }
 
 // ---------------------------------------------------------------------------
-// Table 1: users
+// USERS
 // ---------------------------------------------------------------------------
 
-export async function getUserById(id: string, accessToken?: string): Promise<DbUser | null> {
-  const supabase = getSupabaseServerClient(accessToken);
-  const { data, error } = await supabase
+export async function getUserById(id: string, _accessToken?: string): Promise<DbUser | null> {
+  const admin = getSupabaseAdminClient();
+  const { data, error } = await admin
     .from('users')
-    .select('*')
-    .eq('id', id)
+    .select('user_id, name, email, phone, type, status, created_at')
+    .eq('user_id', id)
     .maybeSingle();
 
   if (error) throw new Error(error.message);
-  return data as DbUser | null;
+  if (!data) return null;
+
+  const row = data as RawUserRow;
+  const details = row.type === 'resident' ? await getResidentDetailsRow(id) : null;
+  return mapUser(row, Boolean(details));
 }
 
 export async function upsertResidentFromGoogleAuth(
@@ -61,42 +177,41 @@ export async function upsertResidentFromGoogleAuth(
   },
   accessToken?: string
 ): Promise<DbUser> {
-  const supabase = getSupabaseServerClient(accessToken);
   const existing = await getUserById(params.id, accessToken);
   if (existing) return existing;
 
-  const { data, error } = await supabase
+  const admin = getSupabaseAdminClient();
+  const { data, error } = await admin
     .from('users')
     .insert({
-      id: params.id,
-      email: params.email.toLowerCase(),
+      user_id: params.id,
+      email: params.email.trim().toLowerCase(),
       name: params.name ?? '',
-      phone: '',
-      user_type: 'Resident',
-      profile_completed: false,
-      active: true,
+      phone: null,
+      type: 'resident',
+      status: 'active',
     })
-    .select('*')
+    .select('user_id, name, email, phone, type, status, created_at')
     .single();
 
   if (error) throw new Error(error.message);
-  return data as DbUser;
+  return mapUser(data as RawUserRow, false);
 }
 
 // ---------------------------------------------------------------------------
-// Table 2: rooms
+// FLATS (legacy "rooms" compatibility helpers for the resident portal)
 // ---------------------------------------------------------------------------
 
-export async function listWingsRooms(accessToken?: string): Promise<DbWingRoom[]> {
-  const supabase = getSupabaseServerClient(accessToken);
-  const { data, error } = await supabase
-    .from('rooms')
-    .select('id, wing, room_number, bhk, created_at, updated_at')
+export async function listWingsRooms(_accessToken?: string): Promise<DbWingRoom[]> {
+  const admin = getSupabaseAdminClient();
+  const { data, error } = await admin
+    .from('flats')
+    .select('flat_id, wing, room_no, bhk, created_at')
     .order('wing', { ascending: true })
-    .order('room_number', { ascending: true });
+    .order('room_no', { ascending: true });
 
   if (error) throw new Error(error.message);
-  return (data ?? []) as DbWingRoom[];
+  return ((data ?? []) as RawFlatRow[]).map(mapFlat);
 }
 
 export async function upsertWingRoom(
@@ -105,72 +220,77 @@ export async function upsertWingRoom(
     room_number: string;
     bhk: BhkType;
   },
-  accessToken?: string
+  _accessToken?: string
 ): Promise<DbWingRoom> {
-  const supabase = getSupabaseServerClient(accessToken);
-  const { data, error } = await supabase
-    .from('rooms')
+  const admin = getSupabaseAdminClient();
+  const numericBhk = Number.parseInt(String(params.bhk), 10) || 1;
+  const { data, error } = await admin
+    .from('flats')
     .upsert(
       {
         wing: params.wing.trim().toUpperCase(),
-        room_number: params.room_number.trim(),
-        bhk: params.bhk,
-        updated_at: new Date().toISOString(),
+        room_no: params.room_number.trim(),
+        bhk: numericBhk,
       },
-      { onConflict: 'wing,room_number' }
+      { onConflict: 'wing,room_no' }
     )
-    .select('id, wing, room_number, bhk, created_at, updated_at')
+    .select('flat_id, wing, room_no, bhk, created_at')
     .single();
 
   if (error) throw new Error(error.message);
-  return data as DbWingRoom;
+  return mapFlat(data as RawFlatRow);
 }
 
-export async function deleteWingRoom(id: string, accessToken?: string): Promise<void> {
-  const supabase = getSupabaseServerClient(accessToken);
-  const { error } = await supabase.from('rooms').delete().eq('id', id);
+export async function deleteWingRoom(id: string, _accessToken?: string): Promise<void> {
+  const admin = getSupabaseAdminClient();
+  const { error } = await admin.from('flats').delete().eq('flat_id', id);
   if (error) throw new Error(error.message);
 }
 
 // ---------------------------------------------------------------------------
-// Table 3: user_rooms (maps user -> room + Owner / Rent)
+// FLAT_ASSIGNMENTS (legacy room-mapping response shape for resident screens)
 // ---------------------------------------------------------------------------
 
 export async function getUserRoomMapping(
   userId: string,
-  accessToken?: string
+  _accessToken?: string
 ): Promise<DbUserRoom | null> {
-  const supabase = getSupabaseServerClient(accessToken);
-  const { data, error } = await supabase
-    .from('user_rooms')
-    .select('*, rooms(id, wing, room_number, bhk, created_at, updated_at)')
-    .eq('user_id', userId)
-    .eq('approved', true)
+  const admin = getSupabaseAdminClient();
+  const { data, error } = await admin
+    .from('flat_assignments')
+    .select(
+      'assignment_id, resident_id, flat_id, approval_status, created_at, flats(flat_id, wing, room_no, bhk, created_at)'
+    )
+    .eq('resident_id', userId)
+    .eq('approval_status', 'Approved')
+    .is('ended_at', null)
     .maybeSingle();
 
   if (error) throw new Error(error.message);
-  return data as DbUserRoom | null;
+  if (!data) return null;
+  const details = await getResidentDetailsRow(userId);
+  return mapAssignment(data as RawAssignmentRow, details?.occupancy_type ?? 'Owner');
 }
 
-/**
- * The resident's pending room request. It is deliberately NOT a room mapping:
- * every assignment query filters `approved = true`, so the room stays vacant
- * and unassigned until a Super Admin approves this specific request.
- */
 export async function getUserPendingRoomMapping(
   userId: string,
-  accessToken?: string
+  _accessToken?: string
 ): Promise<DbUserRoom | null> {
-  const supabase = getSupabaseServerClient(accessToken);
-  const { data, error } = await supabase
-    .from('user_rooms')
-    .select('*, rooms(id, wing, room_number, bhk, created_at, updated_at)')
-    .eq('user_id', userId)
-    .eq('approved', false)
+  const admin = getSupabaseAdminClient();
+  const { data, error } = await admin
+    .from('flat_assignments')
+    .select(
+      'assignment_id, resident_id, flat_id, approval_status, created_at, flats(flat_id, wing, room_no, bhk, created_at)'
+    )
+    .eq('resident_id', userId)
+    .eq('approval_status', 'Pending')
+    .is('ended_at', null)
     .maybeSingle();
 
   if (error) throw new Error(error.message);
-  return data as DbUserRoom | null;
+  if (!data) return null;
+  const details = await getResidentDetailsRow(userId);
+  return mapAssignment(data as RawAssignmentRow, details?.occupancy_type ?? 'Owner');
 }
 
 export async function completeResidentProfile(
@@ -182,60 +302,97 @@ export async function completeResidentProfile(
     room_number: string;
     occupancy_type: OccupancyType;
   },
-  accessToken?: string
-): Promise<{ user: DbUser; pendingRoomMapping: DbUserRoom }> {
-  const supabase = getSupabaseServerClient(accessToken);
+  _accessToken?: string
+): Promise<{
+  user: DbUser;
+  roomMapping: DbUserRoom | null;
+  pendingRoomMapping: DbUserRoom | null;
+}> {
+  const admin = getSupabaseAdminClient();
 
-  const { data: room, error: roomError } = await supabase
-    .from('rooms')
-    .select('id, wing, room_number, bhk, created_at, updated_at')
-    .eq('wing', params.wing)
-    .eq('room_number', params.room_number)
+  const { data: flat, error: flatError } = await admin
+    .from('flats')
+    .select('flat_id, wing, room_no, bhk, created_at')
+    .eq('wing', params.wing.trim().toUpperCase())
+    .eq('room_no', params.room_number.trim())
     .maybeSingle();
 
-  if (roomError) throw new Error(roomError.message);
-  if (!room) {
-    throw new Error(`Room ${params.wing}-${params.room_number} is not configured by SuperAdmin.`);
+  if (flatError) throw new Error(flatError.message);
+  if (!flat) {
+    throw new Error(`Flat ${params.wing}-${params.room_number} is not configured by the Super Admin.`);
   }
 
-  const { data: user, error: userError } = await supabase
+  const { data: userRow, error: userError } = await admin
     .from('users')
     .update({
       name: params.name.trim(),
       phone: params.phone.trim(),
-      profile_completed: true,
-      updated_at: new Date().toISOString(),
     })
-    .eq('id', params.id)
-    .select('*')
+    .eq('user_id', params.id)
+    .select('user_id, name, email, phone, type, status, created_at')
     .single();
 
   if (userError) throw new Error(userError.message);
 
-  // Room requests are stored as an unapproved user_rooms row. They are not a
-  // mapping yet: only Super Admin approval flips `approved` to true and maps
-  // this exact room to this resident. Any later profile edit resets it to
-  // pending again.
-  const admin = getSupabaseAdminClient();
-  const { data: pendingRoomMapping, error: mapError } = await admin
-    .from('user_rooms')
+  const { error: detailsError } = await admin
+    .from('resident_details')
     .upsert(
       {
-        user_id: params.id,
-        room_id: room.id,
+        resident_id: params.id,
         occupancy_type: params.occupancy_type,
-        approved: false,
-        updated_at: new Date().toISOString(),
       },
-      { onConflict: 'user_id' }
-    )
-    .select('*, rooms(id, wing, room_number, bhk, created_at, updated_at)')
-    .single();
+      { onConflict: 'resident_id' }
+    );
 
-  if (mapError) throw new Error(mapError.message);
+  if (detailsError) throw new Error(detailsError.message);
+
+  // An already approved resident keeps the approved flat. Editing contact
+  // details never silently moves or resets an approved assignment.
+  const approved = await getUserRoomMapping(params.id);
+  if (approved) {
+    return {
+      user: mapUser(userRow as RawUserRow, true),
+      roomMapping: approved,
+      pendingRoomMapping: null,
+    };
+  }
+
+  const existingPending = await getUserPendingRoomMapping(params.id);
+  let pending: DbUserRoom;
+
+  if (existingPending) {
+    const { data: updated, error: updateError } = await admin
+      .from('flat_assignments')
+      .update({ flat_id: flat.flat_id })
+      .eq('assignment_id', existingPending.id)
+      .eq('approval_status', 'Pending')
+      .select(
+        'assignment_id, resident_id, flat_id, approval_status, created_at, flats(flat_id, wing, room_no, bhk, created_at)'
+      )
+      .single();
+
+    if (updateError) throw new Error(updateError.message);
+    pending = await mapAssignment(updated as RawAssignmentRow, params.occupancy_type);
+  } else {
+    const { data: inserted, error: insertError } = await admin
+      .from('flat_assignments')
+      .insert({
+        resident_id: params.id,
+        flat_id: flat.flat_id,
+        approval_status: 'Pending',
+      })
+      .select(
+        'assignment_id, resident_id, flat_id, approval_status, created_at, flats(flat_id, wing, room_no, bhk, created_at)'
+      )
+      .single();
+
+    if (insertError) throw new Error(insertError.message);
+    pending = await mapAssignment(inserted as RawAssignmentRow, params.occupancy_type);
+  }
 
   return {
-    user: user as DbUser,
-    pendingRoomMapping: pendingRoomMapping as DbUserRoom,
+    user: mapUser(userRow as RawUserRow, true),
+    roomMapping: null,
+    pendingRoomMapping: pending,
   };
 }

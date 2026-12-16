@@ -6,20 +6,27 @@ import {
   LayoutDashboard,
   Home,
   FileSpreadsheet,
-  ShieldAlert,
   Users,
   LogOut,
   ShieldCheck,
   X,
+  ClipboardList,
+  Receipt,
+  CreditCard,
+  History,
+  Download,
 } from 'lucide-react';
 
 export const NAV_ITEMS = [
   { label: 'Overview Dashboard', href: '/super-admin/dashboard', icon: LayoutDashboard },
-  { label: 'Accounts & Resident Requests', href: '/super-admin/account-management', icon: Users },
-  { label: 'Rooms & Wings', href: '/super-admin/rooms', icon: Home },
-  { label: 'Room Allotment & Exports', href: '/super-admin/flat-management', icon: Home },
-  { label: 'Maintenance & Late Penalty', href: '/super-admin/maintenance-rules', icon: FileSpreadsheet },
-  { label: 'Yearly Payment Status', href: '/super-admin/financial-controls', icon: ShieldAlert },
+  { label: 'Users & Accounts', href: '/super-admin/account-management', icon: Users },
+  { label: 'Flats & Wings', href: '/super-admin/rooms', icon: Home },
+  { label: 'Flat Assignments', href: '/super-admin/flat-management', icon: ClipboardList },
+  { label: 'Maintenance Charges', href: '/super-admin/maintenance-rules', icon: FileSpreadsheet },
+  { label: 'Bills & Dues', href: '/super-admin/financial-controls', icon: Receipt },
+  { label: 'Payment Verification', href: '/super-admin/payments', icon: CreditCard },
+  { label: 'Audit Logs', href: '/super-admin/audit-logs', icon: History },
+  { label: 'Yearly Export', href: '/super-admin/yearly-export', icon: Download },
 ];
 
 interface AdminSidebarProps {
@@ -46,7 +53,7 @@ export function AdminSidebar({
           </div>
           {!collapsed && (
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-white truncate">Society Management</p>
+              <p className="text-sm font-semibold text-white truncate">Anmol Ratan</p>
               <p className="text-[10px] font-semibold tracking-wider text-blue-400 uppercase">
                 SUPER ADMIN
               </p>

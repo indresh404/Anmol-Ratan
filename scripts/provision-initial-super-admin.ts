@@ -11,7 +11,7 @@
  *
  * What it does:
  *   1. Creates the Supabase Auth user (no password, no email sent yet).
- *   2. Creates/promotes the protected public.users row to inactive SuperAdmin.
+ *   2. Creates/promotes the protected public.users row to inactive super_admin.
  *
  * The person then opens /super-admin/login, enters this email, receives a
  * one-time OTP, sets a password, and afterwards logs in with password + TOTP.
@@ -79,11 +79,11 @@ const admin: SupabaseClient = createClient(url, secretKey, {
 });
 
 interface ProfileRow {
-  id: string;
+  user_id: string;
   email: string;
   name: string | null;
-  user_type: string;
-  active: boolean;
+  type: string;
+  status: string;
 }
 
 async function findAuthUserByEmail(target: string): Promise<User | null> {
@@ -97,33 +97,6 @@ async function findAuthUserByEmail(target: string): Promise<User | null> {
   return null;
 }
 
-function appendJsonAudit(eventType: string, metadata: Record<string, unknown>) {
-  try {
-    const dbPath = path.join(process.cwd(), '.data', 'super-admin-db.json');
-    if (!fs.existsSync(dbPath)) return;
-    const db = JSON.parse(fs.readFileSync(dbPath, 'utf8')) as {
-      auditLogs: Array<Record<string, unknown>>;
-    };
-    db.auditLogs.unshift({
-      id: `LOG-${String(db.auditLogs.length + 1).padStart(4, '0')}`,
-      userId: 'DEVELOPER',
-      actor: 'Developer CLI',
-      role: 'SUPER_ADMIN',
-      action: eventType,
-      module: 'AUTH',
-      relatedRecordId: email,
-      previousValue: null,
-      newValue: metadata,
-      reason: 'Developer-controlled Super Admin provisioning',
-      timestamp: new Date().toISOString(),
-      referenceId: `REF-${Date.now().toString(36).toUpperCase()}`,
-    });
-    fs.writeFileSync(dbPath, JSON.stringify(db, null, 2));
-  } catch {
-    // Best effort only.
-  }
-}
-
 async function main() {
   console.log(`\nAnmol Ratan — Super Admin provisioning`);
   console.log(`Email: ${email}`);
@@ -131,8 +104,8 @@ async function main() {
 
   const { data: existingSuperAdmins, error: superAdminError } = await admin
     .from('users')
-    .select('id, email, user_type, active')
-    .eq('user_type', 'SuperAdmin');
+    .select('user_id, email, name, type, status')
+    .eq('type', 'super_admin');
 
   if (superAdminError) {
     if (superAdminError.code === '42P01' || superAdminError.code === 'PGRST205') {
@@ -141,13 +114,17 @@ async function main() {
     fail(`Could not read public.users: ${superAdminError.message}`);
   }
 
-  const activeSuperAdmin = (existingSuperAdmins as ProfileRow[] | null)?.find(
-    (row) => row.active === true
-  );
-  if (activeSuperAdmin) {
+  const existingSuperAdmin = (existingSuperAdmins as ProfileRow[] | null)?.[0] ?? null;
+  if (existingSuperAdmin && existingSuperAdmin.status === 'active') {
     fail(
-      `An active Super Admin already exists (${activeSuperAdmin.email}). ` +
-        'Revoke that account first or promote/change the role manually in public.users.'
+      `An active Super Admin already exists (${existingSuperAdmin.email}). ` +
+        'Revoke that account first in the Super Admin dashboard.'
+    );
+  }
+  if (existingSuperAdmin && existingSuperAdmin.email.toLowerCase() !== email) {
+    fail(
+      `Another Super Admin account already exists (${existingSuperAdmin.email}). ` +
+        'Only one Super Admin row is allowed; revoke it before provisioning a replacement.'
     );
   }
 
@@ -155,7 +132,7 @@ async function main() {
 
   const { data: profileData, error: profileQueryError } = await admin
     .from('users')
-    .select('id, email, name, user_type, active')
+    .select('user_id, email, name, type, status')
     .eq('email', email)
     .maybeSingle();
 
@@ -164,14 +141,14 @@ async function main() {
   }
   const profile = profileData as ProfileRow | null;
 
-  if (profile && profile.user_type !== 'SuperAdmin') {
+  if (profile && profile.type !== 'super_admin') {
     fail(
-      `This email already belongs to a ${profile.user_type} account. ` +
+      `This email already belongs to a ${profile.type} account. ` +
         'Provisioning will not promote an existing non-SuperAdmin account.'
     );
   }
-  if (profile && authUser && profile.id !== authUser.id) {
-    fail('The existing profile row id does not match the Supabase Auth user id.');
+  if (profile && authUser && profile.user_id !== authUser.id) {
+    fail('The existing profile row user_id does not match the Supabase Auth user id.');
   }
 
   let userId = authUser?.id ?? '';
@@ -192,14 +169,13 @@ async function main() {
   // The auth.users trigger may already have created a default Resident row.
   const { error: upsertError } = await admin.from('users').upsert(
     {
-      id: userId,
+      user_id: userId,
       email,
       name,
-      user_type: 'SuperAdmin',
-      profile_completed: true,
-      active: false,
+      type: 'super_admin',
+      status: 'inactive',
     },
-    { onConflict: 'id' }
+    { onConflict: 'user_id' }
   );
   if (upsertError) fail(`Could not write public.users: ${upsertError.message}`);
 
@@ -209,20 +185,14 @@ async function main() {
       actor_email: 'developer-cli',
       target_user_id: userId,
       target_email: email,
-      metadata: { source: 'developer_cli', role: 'SuperAdmin', password_set: false },
+      metadata: { source: 'developer_cli', role: 'super_admin', password_set: false, actorName: 'Developer CLI' },
     });
   } catch {
     // Audit is best-effort.
   }
 
-  appendJsonAudit('SUPER_ADMIN_PROVISIONED', {
-    source: 'developer_cli',
-    role: 'SuperAdmin',
-    password_set: false,
-  });
-
   console.log('OK Super Admin provisioned (inactive until first password setup).');
-  console.log(`  Role   : SuperAdmin`);
+  console.log(`  Role   : super_admin`);
   console.log(`  Login  : ${siteUrl}/super-admin/login`);
   console.log('  Next   : enter this email there to receive the one-time OTP.');
   console.log('\nNo passwords, OTPs or secrets were printed or stored by this script.\n');

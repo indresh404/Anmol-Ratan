@@ -7,12 +7,14 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "provision:super-admin": "node --experimental-strip-types scripts/provision-initial-super-admin.ts"
+    "provision:super-admin": "node --experimental-strip-types scripts/provision-initial-super-admin.ts",
+    "provision:admin": "node --experimental-strip-types scripts/provision-admin.ts"
   },
   "dependencies": {
     "@supabase/server": "^1.10.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.0",
+    "exceljs": "^4.4.0",
     "lucide-react": "^1.91.0",
     "next": "16.5.1",
     "react": "19.3.1",

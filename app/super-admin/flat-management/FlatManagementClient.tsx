@@ -1,216 +1,357 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, Download, Printer, Search } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ClipboardList,
+  Clock,
+  Loader2,
+  RefreshCw,
+  ThumbsDown,
+  ThumbsUp,
+  X,
+} from 'lucide-react';
 import { PageHeader } from '@/components/super-admin/PageHeader';
 import { StatusBadge } from '@/components/super-admin/StatusBadge';
-import { Flat, OccupancyStatus } from '@/lib/super-admin/types';
-import { formatINR } from '@/lib/super-admin/money';
 
-interface PaymentRow {
-  month: number;
-  status: string;
-  maintenanceAmountPaise: number;
-  latePenaltyPaise: number;
-  paidAmountPaise: number;
-  dueDate: string;
+interface Assignment {
+  assignment_id: number;
+  resident_id: string;
+  resident_name: string;
+  resident_email: string;
+  resident_phone: string;
+  occupancy_type: 'Owner' | 'Tenant';
+  two_wheeler_count: number;
+  four_wheeler_count: number;
+  flat_id: number;
+  flat_label: string;
+  bhk: number | null;
+  approval_status: 'Pending' | 'Approved' | 'Rejected';
+  approved_by_name: string | null;
+  approved_at: string | null;
+  created_at: string;
+  ended_at: string | null;
 }
 
-interface RoomRow extends Flat {
-  ownerEmail: string | null;
-  tenantEmail: string | null;
-  paymentRows: PaymentRow[];
-}
-
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-function csvCell(value: string | number): string {
-  const text = String(value).replace(/[\r\n]+/g, ' ');
-  const safeText = /^[=+\-@]/.test(text) ? `'${text}` : text;
-  return `"${safeText.replace(/"/g, '""')}"`;
-}
-
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (character) => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;',
-  })[character] || character);
+function formatDate(value: string | null): string {
+  if (!value) return '—';
+  return new Date(value).toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 }
 
 export function FlatManagementClient() {
-  const [rooms, setRooms] = useState<RoomRow[]>([]);
-  const [year, setYear] = useState(new Date().getFullYear());
-  const [search, setSearch] = useState('');
-  const [wingFilter, setWingFilter] = useState('ALL');
+  const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [toast, setToast] = useState('');
+  const [notice, setNotice] = useState('');
+  const [filter, setFilter] = useState<'Pending' | 'Approved' | 'Rejected' | 'All'>('Pending');
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const [confirming, setConfirming] = useState<{
+    assignment: Assignment;
+    action: 'approve' | 'reject';
+  } | null>(null);
 
-  async function fetchData(targetYear: number) {
-    const response = await fetch(`/api/super-admin/flats?year=${targetYear}`, { cache: 'no-store' });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'Could not load rooms.');
-    return data as { flats: RoomRow[] };
-  }
-
-  async function loadData(nextYear = year) {
+  const load = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const data = await fetchData(nextYear);
-      setRooms(data.flats || []);
-    } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : 'Network error while loading rooms.');
+      const res = await fetch('/api/super-admin/assignments', { cache: 'no-store' });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json?.error || 'Failed to load assignments.');
+      setAssignments((json.assignments ?? []) as Assignment[]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load assignments.');
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
-    let active = true;
-    fetchData(year)
-      .then((data) => {
-        if (active) {
-          setRooms(data.flats || []);
-        }
-      })
-      .catch((loadError: unknown) => {
-        if (active) {
-          setError(loadError instanceof Error ? loadError.message : 'Network error while loading rooms.');
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
+    void load();
+  }, [load]);
+
+  const counts = useMemo(
+    () => ({
+      Pending: assignments.filter((a) => a.approval_status === 'Pending').length,
+      Approved: assignments.filter((a) => a.approval_status === 'Approved').length,
+      Rejected: assignments.filter((a) => a.approval_status === 'Rejected').length,
+      All: assignments.length,
+    }),
+    [assignments]
+  );
+
+  const visible = useMemo(
+    () =>
+      assignments.filter((a) => filter === 'All' || a.approval_status === filter),
+    [assignments, filter]
+  );
+
+  async function review(assignment: Assignment, action: 'approve' | 'reject') {
+    setBusyId(assignment.assignment_id);
+    setError('');
+    setNotice('');
+    try {
+      const res = await fetch('/api/super-admin/assignments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ assignment_id: assignment.assignment_id, action }),
       });
-    return () => {
-      active = false;
-    };
-  }, [year]);
-
-  const filteredRooms = useMemo(() => rooms.filter((room) => {
-    const text = `${room.flatNumber} ${room.ownerName || ''} ${room.tenantName || ''}`.toLowerCase();
-    return text.includes(search.toLowerCase()) && (wingFilter === 'ALL' || room.wingId === wingFilter);
-  }), [rooms, search, wingFilter]);
-
-  function exportCsv() {
-    const currentYear = new Date().getFullYear();
-    const monthsDue = year < currentYear ? 12 : year > currentYear ? 0 : new Date().getMonth() + 1;
-    const headers = ['Wing', 'Room', 'Member(s)', 'BHK', 'Occupancy', '2W', '4W', 'Monthly Fee (INR)', 'Paid Months', 'Paid Total (INR)', 'Outstanding (INR)', ...MONTHS];
-    const rows = filteredRooms.map((room) => {
-      const paidMonths = room.yearlyPayments?.filter(Boolean).length || 0;
-      const monthlyFee = Number(room.monthlyMaintenancePaise || 0);
-      const paymentsByMonth = new Map((room.paymentRows || []).map((payment) => [payment.month, payment]));
-      const outstandingPaise = Array.from({ length: monthsDue }, (_, index) => {
-        const payment = paymentsByMonth.get(index + 1);
-        if (payment?.status === 'PAID') return 0;
-        return Number(payment?.maintenanceAmountPaise ?? monthlyFee) + Number(payment?.latePenaltyPaise || 0);
-      }).reduce((sum, amount) => sum + amount, 0);
-      const paidTotal = (room.paymentRows || []).reduce(
-        (sum, payment) => sum + (payment.status === 'PAID' ? payment.paidAmountPaise : 0),
-        0
+      const json = await res.json();
+      if (!res.ok) throw new Error(json?.error || `Could not ${action} assignment.`);
+      setConfirming(null);
+      setNotice(
+        action === 'approve'
+          ? `Approved ${assignment.resident_name}'s assignment to ${assignment.flat_label}. Only this flat is mapped to the resident.`
+          : `Rejected ${assignment.resident_name}'s request for ${assignment.flat_label}.`
       );
-      return [
-        room.wingId,
-        room.flatNumber,
-        [room.ownerName, room.tenantName].filter(Boolean).join(', ') || 'Vacant',
-        room.bhkCategory,
-        room.occupancyStatus,
-        room.twoWheelerParking,
-        room.fourWheelerParking,
-        (monthlyFee / 100).toFixed(2),
-        paidMonths,
-        (paidTotal / 100).toFixed(2),
-        (outstandingPaise / 100).toFixed(2),
-        ...MONTHS.map((_, index) => (room.yearlyPayments?.[index] ? 'Paid' : 'Unpaid')),
-      ].map(csvCell).join(',');
-    });
-    const blob = new Blob([`\uFEFF${[headers.map(csvCell).join(','), ...rows].join('\r\n')}`], {
-      type: 'text/csv;charset=utf-8;',
-    });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = `room-maintenance-${year}.csv`;
-    anchor.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
-
-  function printReport() {
-    const printWindow = window.open('', '_blank', 'width=1100,height=750');
-    if (!printWindow) {
-      setError('Allow pop-ups to print this report.');
-      return;
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : `Could not ${action} assignment.`);
+      setConfirming(null);
+    } finally {
+      setBusyId(null);
     }
-    const headings = ['Room', 'Member(s)', 'BHK', '2W', '4W', 'Monthly Fee', ...MONTHS];
-    const rows = filteredRooms.map((room) => `<tr><td>${escapeHtml(room.flatNumber)}</td><td>${escapeHtml([room.ownerName, room.tenantName].filter(Boolean).join(', ') || 'Vacant')}</td><td>${escapeHtml(room.bhkCategory)}</td><td>${room.twoWheelerParking}</td><td>${room.fourWheelerParking}</td><td>${escapeHtml(formatINR(Number(room.monthlyMaintenancePaise || 0)))}</td>${MONTHS.map((_, index) => `<td>${room.yearlyPayments?.[index] ? 'Paid' : 'Unpaid'}</td>`).join('')}</tr>`).join('');
-    printWindow.document.write(`<html><head><title>Maintenance report ${year}</title><style>body{font-family:Arial,sans-serif;padding:20px}table{border-collapse:collapse;width:100%;font-size:11px}th,td{border:1px solid #cbd5e1;padding:5px;text-align:left}th{background:#f1f5f9}</style></head><body><h2>Room & Maintenance Report — ${year}</h2><table><thead><tr>${headings.map((heading) => `<th>${escapeHtml(heading)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></body></html>`);
-    printWindow.document.close();
-    printWindow.focus();
-    printWindow.print();
   }
-
-  const wings = Array.from(new Set(rooms.map((room) => room.wingId))).sort();
 
   return (
-    <div className="space-y-6">
+    <div>
       <PageHeader
-        title="Room Allotment & Exports"
-        description="View room occupancy, parking capacity, and export maintenance status."
+        title="Flat Assignments"
+        description="Approve a resident's requested flat. Approval maps only the requested flat and enables billing for it."
         actions={
-          <div className="flex items-center gap-2">
-            <label htmlFor="allotment-year" className="text-xs font-medium text-slate-600">Year</label>
-            <select id="allotment-year" value={year} onChange={(event) => { setLoading(true); setYear(Number(event.target.value)); }} className="rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm text-slate-900">
-              {Array.from({ length: 7 }, (_, index) => new Date().getFullYear() - 3 + index).map((option) => <option key={option} value={option}>{option}</option>)}
-            </select>
-          </div>
+          <button
+            type="button"
+            onClick={() => void load()}
+            disabled={loading}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
+          </button>
         }
       />
 
-      {error && <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"><AlertCircle className="h-4 w-4 shrink-0" />{error}</div>}
-      {toast && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{toast}</div>}
-
-      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-4">
-        <div className="relative min-w-[220px] flex-1">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search room or resident" className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm text-slate-900" />
+      {notice && (
+        <div className="mb-4 flex items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+          <span className="flex items-start gap-2">
+            <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" /> {notice}
+          </span>
+          <button type="button" onClick={() => setNotice('')} aria-label="Dismiss message">
+            <X className="w-4 h-4" />
+          </button>
         </div>
-        <select value={wingFilter} onChange={(event) => setWingFilter(event.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900">
-          <option value="ALL">All wings</option>
-          {wings.map((wing) => <option key={wing} value={wing}>Wing {wing}</option>)}
-        </select>
-        <button type="button" onClick={exportCsv} disabled={loading} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"><Download className="h-3.5 w-3.5" /> Export CSV</button>
-        <button type="button" onClick={printReport} disabled={loading} className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"><Printer className="h-3.5 w-3.5" /> Print / PDF</button>
+      )}
+      {error && (
+        <div className="mb-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" /> {error}
+        </div>
+      )}
+
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-5">
+        {(
+          [
+            ['Pending', 'Awaiting Review', Clock, 'amber'],
+            ['Approved', 'Approved', CheckCircle2, 'emerald'],
+            ['Rejected', 'Rejected', ThumbsDown, 'red'],
+            ['All', 'Total Requests', ClipboardList, 'blue'],
+          ] as const
+        ).map(([key, label, Icon, tone]) => {
+          const tones = {
+            amber: 'bg-amber-50 text-amber-600',
+            emerald: 'bg-emerald-50 text-emerald-600',
+            red: 'bg-red-50 text-red-600',
+            blue: 'bg-blue-50 text-[#2563EB]',
+          };
+          return (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setFilter(key)}
+              className={`text-left bg-white rounded-xl border p-4 flex items-center gap-3 transition-colors ${
+                filter === key ? 'border-[#2563EB] ring-2 ring-blue-100' : 'border-slate-200 hover:border-slate-300'
+              }`}
+            >
+              <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${tones[tone]}`}>
+                <Icon className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-lg font-semibold text-slate-900 leading-tight">{counts[key]}</p>
+                <p className="text-[11px] text-slate-500">{label}</p>
+              </div>
+            </button>
+          );
+        })}
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-        {loading ? (
-          <div className="p-10 text-center text-sm text-slate-500">Loading rooms and payment data...</div>
-        ) : filteredRooms.length === 0 ? (
-          <div className="p-10 text-center text-sm text-slate-500">No rooms match your filters.</div>
+      <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-100">
+          <h3 className="text-sm font-semibold text-slate-900">{filter} Requests</h3>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Occupancy policy allows at most one active Owner and one active Tenant per flat.
+          </p>
+        </div>
+
+        {loading && assignments.length === 0 ? (
+          <div className="p-12 flex items-center justify-center gap-2 text-sm text-slate-500">
+            <Loader2 className="w-4 h-4 animate-spin" /> Loading assignments...
+          </div>
+        ) : visible.length === 0 ? (
+          <div className="p-12 text-center">
+            <div className="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+              <ClipboardList className="w-6 h-6" />
+            </div>
+            <h3 className="text-sm font-semibold text-slate-900">No {filter.toLowerCase()} requests</h3>
+            <p className="text-xs text-slate-500 mt-1">
+              Resident flat requests will appear here after they complete their profile.
+            </p>
+          </div>
         ) : (
-          <table className="w-full min-w-[1000px] text-left text-sm">
-            <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
-              <tr><th className="px-4 py-3">Room</th><th className="px-4 py-3">Member(s)</th><th className="px-4 py-3">Type</th><th className="px-4 py-3">2W</th><th className="px-4 py-3">4W</th><th className="px-4 py-3">Monthly Fee</th><th className="px-4 py-3">Occupancy</th></tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {filteredRooms.map((room) => (
-                  <tr key={room.id}>
-                    <td className="px-4 py-3 font-semibold text-slate-900">{room.flatNumber}</td>
-                    <td className="px-4 py-3 text-slate-700">{[room.ownerName, room.tenantName].filter(Boolean).join(', ') || 'Vacant'}</td>
-                    <td className="px-4 py-3 text-slate-600">{room.bhkCategory}</td>
-                    <td className="px-4 py-3 font-medium text-slate-800">{room.twoWheelerParking}</td>
-                    <td className="px-4 py-3 font-medium text-slate-800">{room.fourWheelerParking}</td>
-                    <td className="px-4 py-3 font-medium text-slate-800">{formatINR(Number(room.monthlyMaintenancePaise || 0))}</td>
-                    <td className="px-4 py-3"><StatusBadge status={room.occupancyStatus as OccupancyStatus} /></td>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th className="text-left font-medium px-5 py-3">Resident</th>
+                  <th className="text-left font-medium px-4 py-3">Requested Flat</th>
+                  <th className="text-left font-medium px-4 py-3">Occupancy & Vehicles</th>
+                  <th className="text-left font-medium px-4 py-3">Status</th>
+                  <th className="text-left font-medium px-4 py-3">Requested</th>
+                  <th className="text-right font-medium px-5 py-3">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {visible.map((a) => (
+                  <tr key={a.assignment_id} className="hover:bg-slate-50/60">
+                    <td className="px-5 py-3.5">
+                      <p className="font-medium text-slate-900">{a.resident_name}</p>
+                      <p className="text-xs text-slate-500">{a.resident_email}</p>
+                      <p className="text-xs text-slate-400">{a.resident_phone || 'No phone'}</p>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <p className="font-medium text-slate-800">{a.flat_label}</p>
+                      <p className="text-xs text-slate-500">{a.bhk ? `${a.bhk} BHK` : '—'}</p>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <StatusBadge status={a.occupancy_type} />
+                      <p className="text-xs text-slate-500 mt-1">
+                        2W: {a.two_wheeler_count} · 4W: {a.four_wheeler_count}
+                      </p>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <StatusBadge status={a.approval_status} />
+                      {a.approval_status === 'Approved' && (
+                        <p className="text-[11px] text-slate-400 mt-1">
+                          {a.approved_by_name || 'Admin'} · {formatDate(a.approved_at)}
+                        </p>
+                      )}
+                    </td>
+                    <td className="px-4 py-3.5 text-xs text-slate-500">{formatDate(a.created_at)}</td>
+                    <td className="px-5 py-3.5">
+                      {a.approval_status === 'Pending' ? (
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setConfirming({ assignment: a, action: 'approve' })}
+                            disabled={busyId === a.assignment_id}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-emerald-600 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-60"
+                          >
+                            {busyId === a.assignment_id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <ThumbsUp className="w-3.5 h-3.5" />
+                            )}
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirming({ assignment: a, action: 'reject' })}
+                            disabled={busyId === a.assignment_id}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-red-200 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-60"
+                          >
+                            <ThumbsDown className="w-3.5 h-3.5" /> Reject
+                          </button>
+                        </div>
+                      ) : (
+                        <p className="text-right text-xs text-slate-400">Reviewed</p>
+                      )}
+                    </td>
                   </tr>
-              ))}
-            </tbody>
-          </table>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
+
+      {confirming && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-sm p-5">
+            <div className="flex items-start gap-3">
+              <div
+                className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${
+                  confirming.action === 'approve'
+                    ? 'bg-emerald-50 text-emerald-600'
+                    : 'bg-red-50 text-red-600'
+                }`}
+              >
+                {confirming.action === 'approve' ? (
+                  <ThumbsUp className="w-5 h-5" />
+                ) : (
+                  <ThumbsDown className="w-5 h-5" />
+                )}
+              </div>
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">
+                  {confirming.action === 'approve' ? 'Approve assignment?' : 'Reject assignment?'}
+                </h2>
+                <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                  {confirming.action === 'approve' ? (
+                    <>
+                      Map only <span className="font-medium text-slate-700">{confirming.assignment.flat_label}</span> to{' '}
+                      <span className="font-medium text-slate-700">{confirming.assignment.resident_name}</span> as{' '}
+                      {confirming.assignment.occupancy_type}. This enables billing for the resident on this flat.
+                    </>
+                  ) : (
+                    <>
+                      Reject <span className="font-medium text-slate-700">{confirming.assignment.resident_name}</span>&apos;s
+                      request for {confirming.assignment.flat_label}. The resident can submit a new request.
+                    </>
+                  )}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 mt-5">
+              <button
+                type="button"
+                onClick={() => setConfirming(null)}
+                disabled={busyId !== null}
+                className="px-4 py-2 rounded-lg border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  void review(confirming.assignment, confirming.action)
+                }
+                disabled={busyId !== null}
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-60 ${
+                  confirming.action === 'approve'
+                    ? 'bg-emerald-600 hover:bg-emerald-700'
+                    : 'bg-red-600 hover:bg-red-700'
+                }`}
+              >
+                {busyId !== null && <Loader2 className="w-4 h-4 animate-spin" />}
+                {confirming.action === 'approve' ? 'Approve Assignment' : 'Reject Request'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

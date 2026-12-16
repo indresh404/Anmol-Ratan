@@ -54,17 +54,18 @@ async function main() {
     userId = created.user.id;
   }
 
-  // 2. Upsert public.users with type = 'admin' and status = 'active'
+  // 2. Upsert public.users with user_type = 'Admin' and active = true
   const { error: upsertErr } = await supabase.from('users').upsert(
     {
-      user_id: userId,
+      id: userId,
       email,
       name,
-      phone: phone || null,
-      type: 'admin',
-      status: 'active',
+      phone,
+      user_type: 'Admin',
+      profile_completed: true,
+      active: true,
     },
-    { onConflict: 'user_id' }
+    { onConflict: 'id' }
   );
 
   if (upsertErr) {

@@ -2,7 +2,6 @@
 
 import { ReactNode, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { Loader2 } from 'lucide-react';
 import { AdminSidebar } from './AdminSidebar';
 import { AdminHeader } from './AdminHeader';
 
@@ -31,18 +30,11 @@ export function SuperAdminShell({
     return <>{children}</>;
   }
 
-  // No protected dashboard content is rendered until the cookie session is
-  // fully verified server-side. This removes the dashboard flash before the
-  // server redirect to /super-admin/login.
+  // The protected page itself performs the server-side authorization redirect.
+  // Render its children (even while unauthenticated) so that redirect can run;
+  // never render the dashboard/admin chrome until a full session is verified.
   if (!authenticated) {
-    return (
-      <div className="min-h-screen bg-[#F1F5F9] flex flex-col items-center justify-center gap-3 text-slate-600">
-        <div className="w-12 h-12 rounded-2xl bg-white border border-slate-200 shadow-sm flex items-center justify-center">
-          <Loader2 className="w-6 h-6 animate-spin text-[#2563EB]" />
-        </div>
-        <p className="text-sm font-medium">Checking your session...</p>
-      </div>
-    );
+    return <>{children}</>;
   }
 
   async function handleLogout() {

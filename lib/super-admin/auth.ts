@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import { createSupabaseServerAuthClient } from '@/lib/supabase/ssr';
 import { connection } from 'next/server';
@@ -45,7 +46,7 @@ interface UserProfileRow {
  * Never trusts user_metadata, app_metadata supplied by the browser, email
  * input, localStorage or frontend state for authorization.
  */
-export async function getSuperAdminAuthState(): Promise<SuperAdminAuthState | null> {
+export const getSuperAdminAuthState = cache(async (): Promise<SuperAdminAuthState | null> => {
   await connection();
   try {
     const supabase = await createSupabaseServerAuthClient();
@@ -102,7 +103,7 @@ export async function getSuperAdminAuthState(): Promise<SuperAdminAuthState | nu
     );
     return null;
   }
-}
+});
 
 /**
  * Full Super Admin session: valid Supabase auth user + active SuperAdmin role

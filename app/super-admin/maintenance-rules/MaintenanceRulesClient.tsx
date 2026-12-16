@@ -17,9 +17,9 @@ export function MaintenanceRulesClient() {
   const [chargeType, setChargeType] = useState<ChargeType>('FIXED');
   const [applicableBhk, setApplicableBhk] = useState('ALL');
   const [occupancyCategory, setOccupancyCategory] = useState<'ALL' | 'OWNER' | 'NON_OWNER'>('ALL');
-  const [amountRupees, setAmountRupees] = useState(0);
+  const [amountRupees, setAmountRupees] = useState<number | ''>('');
   const [frequency, setFrequency] = useState<'MONTHLY' | 'QUARTERLY' | 'ONE_TIME'>('MONTHLY');
-  const [effectiveDate, setEffectiveDate] = useState('');
+  const [effectiveDate, setEffectiveDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [applicableWings, setApplicableWings] = useState('ALL');
   const [description, setDescription] = useState('');
 
@@ -84,7 +84,9 @@ export function MaintenanceRulesClient() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Could not save maintenance rule.');
       setRuleName('');
+      setAmountRupees('');
       setDescription('');
+      setEffectiveDate(new Date().toISOString().slice(0, 10));
       await loadRules();
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Network error while saving rule.');
@@ -215,8 +217,6 @@ export function MaintenanceRulesClient() {
               <option value="ALL">All BHK</option>
               <option value="1BHK">1BHK</option>
               <option value="2BHK">2BHK</option>
-              <option value="3BHK">3BHK</option>
-              <option value="4BHK">4BHK</option>
             </select>
             <select
               value={occupancyCategory}
@@ -235,29 +235,20 @@ export function MaintenanceRulesClient() {
               required
               placeholder="Amount (₹)"
               value={amountRupees}
-              onChange={(e) => setAmountRupees(Number(e.target.value))}
+              onChange={(e) => setAmountRupees(e.target.value === '' ? '' : Number(e.target.value))}
               className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg text-slate-900"
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <select
-              value={frequency}
-              onChange={(e) => setFrequency(e.target.value as typeof frequency)}
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white text-slate-900"
-            >
-              <option value="MONTHLY">Monthly</option>
-              <option value="QUARTERLY">Quarterly</option>
-              <option value="ONE_TIME">One-Time</option>
-            </select>
-            <input
-              type="date"
-              required
-              value={effectiveDate}
-              onChange={(e) => setEffectiveDate(e.target.value)}
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg text-slate-900"
-            />
-          </div>
+          <select
+            value={frequency}
+            onChange={(e) => setFrequency(e.target.value as typeof frequency)}
+            className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white text-slate-900"
+          >
+            <option value="MONTHLY">Monthly</option>
+            <option value="QUARTERLY">Quarterly</option>
+            <option value="ONE_TIME">One-Time</option>
+          </select>
 
           <input
             type="text"
@@ -266,13 +257,16 @@ export function MaintenanceRulesClient() {
             onChange={(e) => setApplicableWings(e.target.value)}
             className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg text-slate-900"
           />
-          <textarea
-            rows={2}
-            placeholder="Description"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg text-slate-900"
-          />
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">Effective Date</label>
+            <input
+              type="date"
+              required
+              value={effectiveDate}
+              onChange={(e) => setEffectiveDate(e.target.value)}
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg text-slate-900"
+            />
+          </div>
           <button
             type="submit"
             disabled={saving}
@@ -298,7 +292,6 @@ export function MaintenanceRulesClient() {
                 >
                   <option value="1BHK">1BHK</option>
                   <option value="2BHK">2BHK</option>
-                  <option value="3BHK">3BHK</option>
                 </select>
                 <select
                   value={previewOccupancy}

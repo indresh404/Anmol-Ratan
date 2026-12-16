@@ -74,6 +74,72 @@ export function calculateLateChargesPaise(
   return fixedPenaltyPaise + interestPaise;
 }
 
+export function calculateMaintenanceAmountPaise(
+  settings: SuperAdminSettings,
+  options: {
+    bhk: string;
+    wing: string;
+    occupancy: 'Owner' | 'Rent';
+    twoWheelerParking?: number;
+    fourWheelerParking?: number;
+    effectiveDate: string;
+    fallbackPaise: number;
+  }
+): number {
+  const applicableRules = settings.maintenance_rules.filter((rule) => {
+    if (rule.status !== 'ACTIVE') return false;
+    if (String(rule.effectiveDate || '') > options.effectiveDate) return false;
+    if (rule.frequency === 'ONE_TIME') return false;
+
+    const bhk = String(rule.applicableBhk || 'ALL').replace(/\s+/g, '').toUpperCase();
+    const normalizedBhk = String(options.bhk || '').replace(/\s+/g, '').toUpperCase();
+    if (bhk !== 'ALL' && bhk !== normalizedBhk) return false;
+
+    const occupancy = String(rule.occupancyCategory || 'ALL').toUpperCase();
+    const normalizedOccupancy = options.occupancy === 'Rent' ? 'NON_OWNER' : 'OWNER';
+    if (occupancy !== 'ALL' && occupancy !== normalizedOccupancy) return false;
+
+    const wings = String(rule.applicableWings || 'ALL')
+      .split(',')
+      .map((wing) => wing.trim().toUpperCase())
+      .filter(Boolean);
+    if (!wings.includes('ALL') && !wings.includes(String(options.wing || '').trim().toUpperCase())) return false;
+
+    return true;
+  });
+
+  if (applicableRules.length === 0) return Math.max(0, Number(options.fallbackPaise) || 0);
+
+  let totalPaise = 0;
+  for (const rule of applicableRules) {
+    const amountPaise = Math.max(0, Number(rule.amountPaise) || 0);
+    const quarterlyFactor = rule.frequency === 'QUARTERLY' ? 1 / 3 : 1;
+    switch (rule.chargeType) {
+      case 'FIXED':
+      case 'BHK_BASED':
+      case 'ADDITIONAL_RECURRING':
+        totalPaise += rule.frequency === 'QUARTERLY'
+          ? Math.round(amountPaise * quarterlyFactor)
+          : amountPaise;
+        break;
+      case 'TWO_WHEELER_PARKING':
+        totalPaise += Math.round(amountPaise * Math.max(0, options.twoWheelerParking || 0));
+        break;
+      case 'FOUR_WHEELER_PARKING':
+        totalPaise += Math.round(amountPaise * Math.max(0, options.fourWheelerParking || 0));
+        break;
+      case 'DISCOUNT_EXEMPTION':
+        totalPaise -= rule.frequency === 'QUARTERLY'
+          ? Math.round(amountPaise * quarterlyFactor)
+          : amountPaise;
+        break;
+      default:
+        break;
+    }
+  }
+  return Math.max(0, totalPaise);
+}
+
 export async function getSuperAdminSettings(): Promise<SuperAdminSettings> {
   const { data, error } = await getSupabaseAdminClient()
     .from('super_admin_settings')

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { Menu, Bell, ChevronDown, LogOut, User, ChevronRight } from 'lucide-react';
+import { Menu, ChevronDown, LogOut, ChevronRight } from 'lucide-react';
 import { NAV_ITEMS } from './AdminSidebar';
 
 interface AdminHeaderProps {
@@ -52,15 +52,6 @@ export function AdminHeader({
       </div>
 
       <div className="flex items-center gap-3">
-        <Link
-          href="/super-admin/financial-controls"
-          className="relative p-2 rounded-lg text-slate-600 hover:bg-slate-100"
-          title="Pending Approvals & Notifications"
-        >
-          <Bell className="w-5 h-5" />
-          <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#2563EB]" />
-        </Link>
-
         <div className="relative">
           <button
             type="button"
@@ -72,7 +63,7 @@ export function AdminHeader({
             </div>
             <div className="hidden sm:block text-left">
               <p className="text-xs font-semibold text-slate-900 leading-tight">{userName}</p>
-              <p className="text-[11px] text-slate-500 leading-tight">{userEmail}</p>
+              {userEmail && <p className="text-[11px] text-slate-500 leading-tight">{userEmail}</p>}
             </div>
             <ChevronDown className="w-4 h-4 text-slate-400" />
           </button>
@@ -81,16 +72,8 @@ export function AdminHeader({
             <div className="absolute right-0 mt-2 w-52 bg-white rounded-xl border border-slate-200 shadow-lg py-1.5 z-40">
               <div className="px-3 py-2 border-b border-slate-100">
                 <p className="text-xs font-semibold text-slate-900">{userName}</p>
-                <p className="text-[11px] text-slate-500 truncate">{userEmail}</p>
+                {userEmail && <p className="text-[11px] text-slate-500 truncate">{userEmail}</p>}
               </div>
-              <Link
-                href="/super-admin/system-settings"
-                onClick={() => setDropdownOpen(false)}
-                className="flex items-center gap-2 px-3 py-2 text-xs text-slate-700 hover:bg-slate-50"
-              >
-                <User className="w-3.5 h-3.5" />
-                System & Security Settings
-              </Link>
               <button
                 type="button"
                 onClick={onLogout}

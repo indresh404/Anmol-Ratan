@@ -18,11 +18,9 @@ import {
 } from 'lucide-react';
 import { PageHeader } from '@/components/super-admin/PageHeader';
 import { StatCard } from '@/components/super-admin/StatCard';
-import { StatusBadge } from '@/components/super-admin/StatusBadge';
 import { formatINR } from '@/lib/super-admin/money';
 
 interface DashboardData {
-  isDemoData: boolean;
   stats: {
     totalWings: number;
     totalFloors: number;
@@ -31,8 +29,11 @@ interface DashboardData {
     totalResidents: number;
     activeAdmins: number;
     inactiveAccounts: number;
-    pendingFinancialRequests: number;
     systemAlerts: number;
+    yearPaidCount: number;
+    yearUnpaidCount: number;
+    yearPaidPaise: number;
+    yearOutstandingPaise: number;
   };
   society: {
     societyName: string;
@@ -45,17 +46,7 @@ interface DashboardData {
     maintenanceRulesCount: number;
     interestEnabled: boolean;
     interestRateBps: number;
-    paymentConfigured: boolean;
-    paymentUpiId: string | null;
   };
-  pendingAdjustments: {
-    id: string;
-    flatLabel: string;
-    residentName: string;
-    adjustmentAmountPaise: number;
-    requestType: string;
-    status: string;
-  }[];
   recentActivities: {
     id: string;
     actor: string;
@@ -118,7 +109,7 @@ export function DashboardClient() {
     );
   }
 
-  const { stats, society, configStatus, pendingAdjustments, recentActivities, lastBackup, accountDistribution } = data;
+  const { stats, society, configStatus, recentActivities, lastBackup, accountDistribution } = data;
   const totalAccounts =
     accountDistribution.activeAdmins +
     accountDistribution.inactiveAdmins +
@@ -131,11 +122,9 @@ export function DashboardClient() {
         title="Super Admin Dashboard"
         description={`${society.societyName} • FY ${society.financialYear}`}
         actions={
-          data.isDemoData && (
-            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200">
-              Demonstration Data (Local Store)
-            </span>
-          )
+          <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+            Live Supabase Data
+          </span>
         }
       />
 
@@ -154,10 +143,11 @@ export function DashboardClient() {
         <StatCard title="Active Admins" value={stats.activeAdmins} icon={UserCheck} tone="emerald" />
         <StatCard title="Inactive Accounts" value={stats.inactiveAccounts} icon={UserX} tone="slate" />
         <StatCard
-          title="Pending Financial Requests"
-          value={stats.pendingFinancialRequests}
+          title="Payments Received"
+          value={stats.yearPaidCount}
+          subtitle={`${stats.yearUnpaidCount} months unpaid to date`}
           icon={ShieldAlert}
-          tone={stats.pendingFinancialRequests > 0 ? 'amber' : 'emerald'}
+          tone={stats.yearUnpaidCount > 0 ? 'amber' : 'emerald'}
         />
         <StatCard
           title="System Alerts"
@@ -198,13 +188,11 @@ export function DashboardClient() {
 
             <div className="flex items-center justify-between p-3 rounded-lg bg-slate-50">
               <div>
-                <p className="font-medium text-slate-800">Payment Configuration</p>
-                <p className="text-xs text-slate-500">
-                  {configStatus.paymentConfigured ? `UPI: ${configStatus.paymentUpiId}` : 'Not configured'}
-                </p>
+                <p className="font-medium text-slate-800">Yearly Payment Status</p>
+                <p className="text-xs text-slate-500">{stats.yearPaidCount} paid · {stats.yearUnpaidCount} unpaid this year</p>
               </div>
-              <Link href="/super-admin/payment-configuration" className="text-xs text-[#2563EB] font-medium hover:underline">
-                Review
+              <Link href="/super-admin/financial-controls" className="text-xs text-[#2563EB] font-medium hover:underline">
+                View status
               </Link>
             </div>
           </div>
@@ -244,7 +232,7 @@ export function DashboardClient() {
               <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
               <div>
                 <p className="text-xs font-semibold text-emerald-900">All Services Operational</p>
-                <p className="text-[11px] text-emerald-700">Local Store & Auth Session Active</p>
+                <p className="text-[11px] text-emerald-700">Supabase database and verified session active</p>
               </div>
             </div>
 
@@ -261,47 +249,18 @@ export function DashboardClient() {
             <div className="flex items-start gap-3 p-3 rounded-lg bg-slate-50">
               <Activity className="w-4 h-4 text-[#2563EB] mt-0.5 shrink-0" />
               <div>
-                <p className="text-xs font-semibold text-slate-800">Billing Cycle</p>
-                <p className="text-[11px] text-slate-500">{society.billingCycle} • {society.city}</p>
+                <p className="text-xs font-semibold text-slate-800">Paid / Outstanding this year</p>
+                <p className="text-[11px] text-slate-500">
+                  {formatINR(stats.yearPaidPaise)} received · {formatINR(stats.yearOutstandingPaise)} outstanding
+                </p>
               </div>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Pending Financial Corrections & Recent Audit Activities */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white rounded-xl border border-slate-200 p-5">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-semibold text-slate-900">Pending Financial Requests</h3>
-            <Link
-              href="/super-admin/financial-controls"
-              className="inline-flex items-center gap-1 text-xs font-medium text-[#2563EB] hover:underline"
-            >
-              View all <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
-          {pendingAdjustments.length === 0 ? (
-            <p className="text-xs text-slate-500 py-4">No pending financial corrections or reversals.</p>
-          ) : (
-            <div className="divide-y divide-slate-100">
-              {pendingAdjustments.map((adj) => (
-                <div key={adj.id} className="py-3 flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-xs font-semibold text-slate-900">
-                      {adj.flatLabel} • {adj.residentName}
-                    </p>
-                    <p className="text-[11px] text-slate-500">
-                      {adj.requestType} • {formatINR(Math.abs(adj.adjustmentAmountPaise))}
-                    </p>
-                  </div>
-                  <StatusBadge status={adj.status} />
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
+      {/* Recent audit activity */}
+      <div className="grid grid-cols-1">
         <div className="bg-white rounded-xl border border-slate-200 p-5">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-sm font-semibold text-slate-900">Recent Audit Activities</h3>

@@ -1,51 +1,192 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireSuperAdminSession } from '@/lib/super-admin/auth';
-import { appendAuditLog, readDatabase, writeDatabase } from '@/lib/super-admin/store';
+import { getSupabaseAdminClient } from '@/lib/supabase/admin';
+import {
+  calculateLateChargesPaise,
+  getSocietyDate,
+  getSuperAdminSettings,
+  recordSuperAdminAction,
+} from '@/lib/super-admin/database';
 
-const wingSchema = z.object({
-  entity: z.literal('wing'),
-  name: z.string().min(2),
-  code: z.string().min(1).max(5),
-  totalFloors: z.number().int().min(1),
+const assignmentSchema = z.object({
+  entity: z.literal('assign'),
+  roomId: z.string().uuid(),
+  userId: z.string().uuid(),
+  occupancyType: z.enum(['Owner', 'Rent']),
 });
 
-const floorSchema = z.object({
-  entity: z.literal('floor'),
-  wingId: z.string().min(1),
-  floorNumber: z.number().int().min(0),
-  label: z.string().min(1),
+const feeSchema = z.object({
+  entity: z.literal('flat_amount'),
+  id: z.string().uuid(),
+  amountRupees: z.number().finite().min(0).max(10000000),
 });
 
-const flatSchema = z.object({
-  entity: z.literal('flat'),
-  wingId: z.string().min(1),
-  floorId: z.string().min(1),
-  flatNumber: z.string().min(1),
-  bhkCategory: z.enum(['1BHK', '2BHK', '3BHK', '4BHK', 'PENTHOUSE', 'SHOP']),
-  occupancyStatus: z.enum(['OWNER_OCCUPIED', 'TENANT_OCCUPIED', 'VACANT', 'UNDER_MAINTENANCE']),
-  ownerName: z.string().nullable().optional(),
-  tenantName: z.string().nullable().optional(),
-  twoWheelerParking: z.number().int().min(0),
-  fourWheelerParking: z.number().int().min(0),
-  monthlyMaintenanceRupees: z.number().min(0).optional(),
+const paymentSchema = z.object({
+  entity: z.literal('toggle_month_payment'),
+  id: z.string().uuid(),
+  monthIndex: z.number().int().min(0).max(11),
+  year: z.number().int().min(2000).max(2200),
 });
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     await requireSuperAdminSession();
   } catch {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
-  const db = readDatabase();
-  return NextResponse.json({
-    wings: db.wings,
-    floors: db.floors,
-    flats: db.flats,
-  });
+
+  const parsedYear = Number(new URL(request.url).searchParams.get('year') || new Date().getFullYear());
+  if (!Number.isInteger(parsedYear) || parsedYear < 2000 || parsedYear > 2200) {
+    return NextResponse.json({ error: 'Year must be between 2000 and 2200.' }, { status: 400 });
+  }
+
+  try {
+    const admin = getSupabaseAdminClient();
+    const [
+      { data: rooms, error: roomsError },
+      { data: assignments, error: assignmentsError },
+      { data: residents, error: residentsError },
+      { data: payments, error: paymentsError },
+      settings,
+    ] = await Promise.all([
+      admin
+        .from('rooms')
+        .select('id, wing, room_number, bhk, monthly_fee_paise')
+        .order('wing')
+        .order('room_number'),
+      admin
+        .from('user_rooms')
+        .select('room_id, user_id, occupancy_type, approved')
+        .eq('approved', true),
+      admin
+        .from('users')
+        .select('id, name, email, active')
+        .eq('user_type', 'Resident')
+        .eq('active', true)
+        .order('name'),
+      admin
+        .from('maintenance_payments')
+        .select('id, room_id, billing_month, status, maintenance_amount_paise, late_penalty_paise, paid_amount_paise, paid_at, due_date')
+        .eq('billing_year', parsedYear),
+      getSuperAdminSettings(),
+    ]);
+
+    for (const error of [roomsError, assignmentsError, residentsError, paymentsError]) {
+      if (error) throw new Error(error.message);
+    }
+
+    const roomRows = rooms ?? [];
+    const residentsById = new Map((residents ?? []).map((resident) => [resident.id, resident]));
+    const assignmentsByRoom = new Map<string, typeof assignments>();
+    for (const assignment of assignments ?? []) {
+      const current = assignmentsByRoom.get(assignment.room_id) ?? [];
+      current.push(assignment);
+      assignmentsByRoom.set(assignment.room_id, current);
+    }
+    const paymentsByRoom = new Map<string, typeof payments>();
+    for (const payment of payments ?? []) {
+      const current = paymentsByRoom.get(payment.room_id) ?? [];
+      current.push(payment);
+      paymentsByRoom.set(payment.room_id, current);
+    }
+
+    const wings = Array.from(new Set(roomRows.map((room) => room.wing))).map((code) => ({
+      id: code,
+      name: `Wing ${code}`,
+      code,
+      totalFloors: new Set(
+        roomRows.filter((room) => room.wing === code).map((room) => String(room.room_number).slice(0, 1))
+      ).size,
+      status: 'ACTIVE' as const,
+    }));
+
+    const flats = roomRows.map((room) => {
+      const occupants = (assignmentsByRoom.get(room.id) ?? [])
+        .map((assignment) => ({
+          assignment,
+          resident: residentsById.get(assignment.user_id),
+        }))
+        .filter((entry) => entry.resident);
+      const owner = occupants.find((entry) => entry.assignment.occupancy_type === 'Owner')?.resident;
+      const tenant = occupants.find((entry) => entry.assignment.occupancy_type === 'Rent')?.resident;
+      const today = getSocietyDate(settings);
+      const dueDay = Math.min(28, Math.max(1, Number(settings.late_penalty.dueDay) || 15));
+      const paymentRows = Array.from({ length: 12 }, (_, index) => {
+        const month = index + 1;
+        const savedPayment = paymentsByRoom.get(room.id)?.find((item) => Number(item.billing_month) === month);
+        const calculatedDueDate = `${parsedYear}-${String(month).padStart(2, '0')}-${String(dueDay).padStart(2, '0')}`;
+        const dueDate = savedPayment?.due_date || calculatedDueDate;
+        const paid = savedPayment?.status === 'PAID';
+        const maintenanceAmountPaise = Number(
+          savedPayment?.maintenance_amount_paise ?? room.monthly_fee_paise
+        );
+        const latePenaltyPaise = paid
+          ? Number(savedPayment?.late_penalty_paise || 0)
+          : calculateLateChargesPaise(settings, maintenanceAmountPaise, dueDate, today);
+        return {
+          month,
+          status: paid ? 'PAID' : 'UNPAID',
+          maintenanceAmountPaise,
+          latePenaltyPaise,
+          paidAmountPaise: Number(savedPayment?.paid_amount_paise || 0),
+          dueDate,
+        };
+      });
+      const yearPayments = paymentRows.map((payment) => payment.status === 'PAID');
+
+      return {
+        id: room.id,
+        wingId: room.wing,
+        floorId: `${room.wing}-${String(room.room_number).slice(0, 1)}`,
+        flatNumber: `${room.wing}-${room.room_number}`,
+        bhkCategory: room.bhk.replace(/\s/g, ''),
+        occupancyStatus: tenant ? 'TENANT_OCCUPIED' : owner ? 'OWNER_OCCUPIED' : 'VACANT',
+        ownerName: owner?.name ?? null,
+        tenantName: tenant?.name ?? null,
+        ownerEmail: owner?.email ?? null,
+        tenantEmail: tenant?.email ?? null,
+        authorizedOccupants: occupants.map((entry) => ({
+          id: entry.resident?.id,
+          name: entry.resident?.name,
+          email: entry.resident?.email,
+          occupancyType: entry.assignment.occupancy_type,
+        })),
+        twoWheelerParking: 0,
+        fourWheelerParking: 0,
+        monthlyMaintenancePaise: Number(room.monthly_fee_paise),
+        yearlyPayments: yearPayments,
+        paymentRows,
+        status: 'ACTIVE',
+        history: [],
+      };
+    });
+
+    const assignedToRoom = new Map(
+      (assignments ?? []).map((assignment) => [assignment.user_id, assignment.room_id])
+    );
+    return NextResponse.json(
+      {
+        year: parsedYear,
+        wings,
+        floors: [],
+        flats,
+        residents: (residents ?? []).map((resident) => ({
+          ...resident,
+          roomId: assignedToRoom.get(resident.id) ?? null,
+        })),
+      },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
+  } catch (error) {
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : 'Failed to load rooms and payments.' },
+      { status: 500 }
+    );
+  }
 }
 
-export async function POST(req: Request) {
+export async function POST(request: Request) {
   let session;
   try {
     session = await requireSuperAdminSession();
@@ -54,117 +195,62 @@ export async function POST(req: Request) {
   }
 
   try {
-    const body = await req.json();
-    const db = readDatabase();
-
-    if (body.entity === 'wing') {
-      const parsed = wingSchema.safeParse(body);
-      if (!parsed.success) {
-        return NextResponse.json({ error: parsed.error.issues[0]?.message || 'Invalid wing' }, { status: 400 });
-      }
-      const wing = {
-        id: `W-${parsed.data.code.toUpperCase()}`,
-        name: parsed.data.name,
-        code: parsed.data.code.toUpperCase(),
-        totalFloors: parsed.data.totalFloors,
-        status: 'ACTIVE' as const,
-        createdAt: new Date().toISOString(),
-      };
-      db.wings.push(wing);
-      appendAuditLog(db, {
-        userId: session.userId,
-        actor: session.name,
-        role: 'SUPER_ADMIN',
-        action: 'CREATE_WING',
-        module: 'FLAT_MANAGEMENT',
-        relatedRecordId: wing.id,
-        previousValue: null,
-        newValue: wing,
-        reason: `Added wing ${wing.name}`,
-      });
-      writeDatabase(db);
-      return NextResponse.json({ wing }, { status: 201 });
+    const parsed = assignmentSchema.safeParse(await request.json());
+    if (!parsed.success) {
+      return NextResponse.json({ error: parsed.error.issues[0]?.message || 'Invalid room allotment.' }, { status: 400 });
     }
 
-    if (body.entity === 'floor') {
-      const parsed = floorSchema.safeParse(body);
-      if (!parsed.success) {
-        return NextResponse.json({ error: parsed.error.issues[0]?.message || 'Invalid floor' }, { status: 400 });
-      }
-      const floor = {
-        id: `FL-${Date.now()}`,
-        wingId: parsed.data.wingId,
-        floorNumber: parsed.data.floorNumber,
-        label: parsed.data.label,
-        status: 'ACTIVE' as const,
-      };
-      db.floors.push(floor);
-      appendAuditLog(db, {
-        userId: session.userId,
-        actor: session.name,
-        role: 'SUPER_ADMIN',
-        action: 'CREATE_FLOOR',
-        module: 'FLAT_MANAGEMENT',
-        relatedRecordId: floor.id,
-        previousValue: null,
-        newValue: floor,
-        reason: `Added floor ${floor.label}`,
-      });
-      writeDatabase(db);
-      return NextResponse.json({ floor }, { status: 201 });
-    }
+    const admin = getSupabaseAdminClient();
+    const [{ data: room, error: roomError }, { data: resident, error: residentError }, { data: existing, error: existingError }] =
+      await Promise.all([
+        admin.from('rooms').select('id').eq('id', parsed.data.roomId).maybeSingle(),
+        admin.from('users').select('id, user_type, active').eq('id', parsed.data.userId).maybeSingle(),
+        admin.from('user_rooms').select('id, room_id').eq('user_id', parsed.data.userId).maybeSingle(),
+      ]);
 
-    if (body.entity === 'flat') {
-      const parsed = flatSchema.safeParse(body);
-      if (!parsed.success) {
-        return NextResponse.json({ error: parsed.error.issues[0]?.message || 'Invalid flat' }, { status: 400 });
-      }
-      const flat = {
-        id: `F-${Date.now()}`,
-        wingId: parsed.data.wingId,
-        floorId: parsed.data.floorId,
-        flatNumber: parsed.data.flatNumber.toUpperCase(),
-        bhkCategory: parsed.data.bhkCategory,
-        occupancyStatus: parsed.data.occupancyStatus,
-        ownerName: parsed.data.ownerName || null,
-        tenantName: parsed.data.tenantName || null,
-        authorizedOccupants: [],
-        twoWheelerParking: parsed.data.twoWheelerParking,
-        fourWheelerParking: parsed.data.fourWheelerParking,
-        monthlyMaintenancePaise: Math.round((parsed.data.monthlyMaintenanceRupees ?? 2800) * 100),
-        yearlyPayments: Array(12).fill(false),
-        status: 'ACTIVE' as const,
-        history: [
-          {
-            date: new Date().toISOString().slice(0, 10),
-            event: `Flat ${parsed.data.flatNumber.toUpperCase()} created`,
-            actor: session.name,
-          },
-        ],
-      };
-      db.flats.push(flat);
-      appendAuditLog(db, {
-        userId: session.userId,
-        actor: session.name,
-        role: 'SUPER_ADMIN',
-        action: 'CREATE_FLAT',
-        module: 'FLAT_MANAGEMENT',
-        relatedRecordId: flat.id,
-        previousValue: null,
-        newValue: flat,
-        reason: `Added flat ${flat.flatNumber}`,
-      });
-      writeDatabase(db);
-      return NextResponse.json({ flat }, { status: 201 });
+    for (const error of [roomError, residentError, existingError]) {
+      if (error) throw new Error(error.message);
     }
+    if (!room) return NextResponse.json({ error: 'Room not found.' }, { status: 404 });
+    if (!resident || resident.user_type !== 'Resident' || !resident.active) {
+      return NextResponse.json({ error: 'Select an active resident account.' }, { status: 400 });
+    }
+    const { data: assignment, error } = await admin
+      .from('user_rooms')
+      .upsert(
+        {
+          user_id: resident.id,
+          room_id: room.id,
+          occupancy_type: parsed.data.occupancyType,
+          approved: true,
+        },
+        { onConflict: 'user_id' }
+      )
+      .select('id, room_id, user_id, occupancy_type, approved')
+      .single();
 
-    return NextResponse.json({ error: 'Unknown entity' }, { status: 400 });
-  } catch {
-    return NextResponse.json({ error: 'Failed to create record' }, { status: 500 });
+    if (error) throw new Error(error.message);
+    await recordSuperAdminAction(
+      { userId: session.userId, email: session.email },
+      'ROOM_ALLOTTED',
+      assignment.id,
+      {
+        roomId: room.id,
+        previousRoomId: existing?.room_id ?? null,
+        residentId: resident.id,
+        occupancyType: parsed.data.occupancyType,
+      }
+    );
+    return NextResponse.json({ assignment });
+  } catch (error) {
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : 'Failed to allot resident.' },
+      { status: 500 }
+    );
   }
 }
 
-export async function PATCH(req: Request) {
+export async function PATCH(request: Request) {
   let session;
   try {
     session = await requireSuperAdminSession();
@@ -173,53 +259,123 @@ export async function PATCH(req: Request) {
   }
 
   try {
-    const body = await req.json();
-    const db = readDatabase();
-
-    if (body.entity === 'wing_toggle') {
-      const wing = db.wings.find((w) => w.id === body.id);
-      if (!wing) return NextResponse.json({ error: 'Wing not found' }, { status: 404 });
-      const prev = wing.status;
-      wing.status = wing.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
-      appendAuditLog(db, {
-        userId: session.userId,
-        actor: session.name,
-        role: 'SUPER_ADMIN',
-        action: 'TOGGLE_WING_STATUS',
-        module: 'FLAT_MANAGEMENT',
-        relatedRecordId: wing.id,
-        previousValue: { status: prev },
-        newValue: { status: wing.status },
-        reason: `Wing ${wing.name} set to ${wing.status}`,
-      });
-      writeDatabase(db);
-      return NextResponse.json({ wing });
+    const body: unknown = await request.json();
+    const feeParsed = feeSchema.safeParse(body);
+    if (feeParsed.success) {
+      const { data: room, error } = await getSupabaseAdminClient()
+        .from('rooms')
+        .update({ monthly_fee_paise: Math.round(feeParsed.data.amountRupees * 100) })
+        .eq('id', feeParsed.data.id)
+        .select('id, monthly_fee_paise')
+        .maybeSingle();
+      if (error) throw new Error(error.message);
+      if (!room) return NextResponse.json({ error: 'Room not found.' }, { status: 404 });
+      await recordSuperAdminAction(
+        { userId: session.userId, email: session.email },
+        'ROOM_MONTHLY_FEE_UPDATED',
+        room.id,
+        { monthlyFeePaise: room.monthly_fee_paise }
+      );
+      return NextResponse.json({ room });
     }
 
-    if (body.entity === 'flat_amount') {
-      const flat = db.flats.find((f) => f.id === body.id);
-      if (!flat) return NextResponse.json({ error: 'Flat not found' }, { status: 404 });
-      flat.monthlyMaintenancePaise = Math.round(Number(body.amountRupees) * 100);
-      writeDatabase(db);
-      return NextResponse.json({ flat });
+    const paymentParsed = paymentSchema.safeParse(body);
+    if (!paymentParsed.success) {
+      return NextResponse.json(
+        { error: paymentParsed.error.issues[0]?.message || 'Invalid payment update.' },
+        { status: 400 }
+      );
     }
 
-    if (body.entity === 'toggle_month_payment') {
-      const flat = db.flats.find((f) => f.id === body.id);
-      if (!flat) return NextResponse.json({ error: 'Flat not found' }, { status: 404 });
-      if (!flat.yearlyPayments || flat.yearlyPayments.length !== 12) {
-        flat.yearlyPayments = Array(12).fill(false);
-      }
-      const idx = Number(body.monthIndex);
-      if (idx >= 0 && idx < 12) {
-        flat.yearlyPayments[idx] = !flat.yearlyPayments[idx];
-      }
-      writeDatabase(db);
-      return NextResponse.json({ flat });
+    const { id: roomId, monthIndex, year } = paymentParsed.data;
+    const billingMonth = monthIndex + 1;
+    const admin = getSupabaseAdminClient();
+    const [
+      { data: room, error: roomError },
+      { data: assignments, error: assignmentsError },
+      { data: existingPayment, error: paymentError },
+      settings,
+    ] = await Promise.all([
+      admin.from('rooms').select('id, monthly_fee_paise').eq('id', roomId).maybeSingle(),
+      admin
+        .from('user_rooms')
+        .select('user_id')
+        .eq('room_id', roomId)
+        .eq('approved', true)
+        .limit(1),
+      admin
+        .from('maintenance_payments')
+        .select('id, status')
+        .eq('room_id', roomId)
+        .eq('billing_year', year)
+        .eq('billing_month', billingMonth)
+        .maybeSingle(),
+      getSuperAdminSettings(),
+    ]);
+    for (const error of [roomError, assignmentsError, paymentError]) {
+      if (error) throw new Error(error.message);
+    }
+    if (!room) return NextResponse.json({ error: 'Room not found.' }, { status: 404 });
+
+    if (existingPayment?.status === 'PAID') {
+      const { data: payment, error } = await admin
+        .from('maintenance_payments')
+        .update({ status: 'UNPAID', paid_amount_paise: 0, late_penalty_paise: 0, paid_at: null })
+        .eq('id', existingPayment.id)
+        .select()
+        .single();
+      if (error) throw new Error(error.message);
+      await recordSuperAdminAction(
+        { userId: session.userId, email: session.email },
+        'MAINTENANCE_PAYMENT_REVERSED',
+        payment.id,
+        { roomId, year, billingMonth }
+      );
+      return NextResponse.json({ payment });
     }
 
-    return NextResponse.json({ error: 'Unsupported PATCH action' }, { status: 400 });
-  } catch {
-    return NextResponse.json({ error: 'Failed to update' }, { status: 500 });
+    const penalty = settings.late_penalty;
+    const dueDay = Math.min(28, Math.max(1, Number(penalty.dueDay) || 15));
+    const dueDate = `${year}-${String(billingMonth).padStart(2, '0')}-${String(dueDay).padStart(2, '0')}`;
+    const today = getSocietyDate(settings);
+    const maintenanceAmountPaise = Number(room.monthly_fee_paise);
+    const latePenaltyPaise = calculateLateChargesPaise(
+      settings,
+      maintenanceAmountPaise,
+      dueDate,
+      today
+    );
+    const paymentValues = {
+      room_id: roomId,
+      resident_user_id: assignments?.[0]?.user_id ?? null,
+      billing_year: year,
+      billing_month: billingMonth,
+      due_date: dueDate,
+      maintenance_amount_paise: maintenanceAmountPaise,
+      late_penalty_paise: latePenaltyPaise,
+      paid_amount_paise: maintenanceAmountPaise + latePenaltyPaise,
+      status: 'PAID',
+      paid_at: new Date().toISOString(),
+      created_by: session.userId,
+    };
+    const { data: payment, error } = await admin
+      .from('maintenance_payments')
+      .upsert(paymentValues, { onConflict: 'room_id,billing_year,billing_month' })
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+
+    await recordSuperAdminAction(
+      { userId: session.userId, email: session.email },
+      'MAINTENANCE_PAYMENT_RECORDED',
+      payment.id,
+      { roomId, year, billingMonth, paidAmountPaise: paymentValues.paid_amount_paise }
+    );
+    return NextResponse.json({ payment });
+  } catch (error) {
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : 'Failed to update payment status.' },
+      { status: 500 }
+    );
   }
 }

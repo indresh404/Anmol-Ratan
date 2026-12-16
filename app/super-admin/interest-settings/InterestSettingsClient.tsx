@@ -9,58 +9,128 @@ import { calculateSimpleInterestPaise, formatINR, rupeesToPaise } from '@/lib/su
 
 export function InterestSettingsClient() {
   const [rules, setRules] = useState<InterestRule[]>([]);
-  const [enabled, setEnabled] = useState(true);
-  const [annualRatePercent, setAnnualRatePercent] = useState(12);
+  const [enabled, setEnabled] = useState(false);
+  const [annualRatePercent, setAnnualRatePercent] = useState(0);
   const [calculationMethod, setCalculationMethod] = useState<'SIMPLE' | 'DAILY_PRO_RATA' | 'MONTHLY'>('SIMPLE');
   const [calculationFrequency, setCalculationFrequency] = useState<'DAILY' | 'MONTHLY'>('DAILY');
-  const [gracePeriodDays, setGracePeriodDays] = useState(10);
-  const [interestStartDate, setInterestStartDate] = useState('2026-04-01');
-  const [eligibleBalanceRupees, setEligibleBalanceRupees] = useState(100);
-  const [maxInterestCapRupees, setMaxInterestCapRupees] = useState(5000);
+  const [gracePeriodDays, setGracePeriodDays] = useState(0);
+  const [interestStartDate, setInterestStartDate] = useState('');
+  const [eligibleBalanceRupees, setEligibleBalanceRupees] = useState(0);
+  const [maxInterestCapRupees, setMaxInterestCapRupees] = useState(0);
   const [roundingMethod, setRoundingMethod] = useState<'NEAREST_RUPEE' | 'ROUND_UP' | 'EXACT_PAISE'>('NEAREST_RUPEE');
-  const [effectiveDate, setEffectiveDate] = useState('2027-01-01');
+  const [effectiveDate, setEffectiveDate] = useState('');
   const [toast, setToast] = useState('');
+  const [error, setError] = useState('');
 
   // One-time monthly penalty after 15th
-  const [latePenaltyEnabled, setLatePenaltyEnabled] = useState(true);
+  const [latePenaltyEnabled, setLatePenaltyEnabled] = useState(false);
   const [latePenaltyDueDay, setLatePenaltyDueDay] = useState(15);
-  const [latePenaltyAmountRupees, setLatePenaltyAmountRupees] = useState(200);
+  const [latePenaltyAmountRupees, setLatePenaltyAmountRupees] = useState(0);
 
   // Preview inputs
-  const [samplePrincipal, setSamplePrincipal] = useState(5000);
-  const [sampleDays, setSampleDays] = useState(30);
+  const [samplePrincipal, setSamplePrincipal] = useState(0);
+  const [sampleDays, setSampleDays] = useState(0);
 
   async function loadRules() {
-    const res = await fetch('/api/super-admin/interest-settings');
-    const data = await res.json();
-    setRules(data.rules || []);
+    try {
+      const res = await fetch('/api/super-admin/interest-settings');
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || 'Could not load interest settings.');
+        return;
+      }
+      setRules(data.rules || []);
+    } catch {
+      setError('Network error while loading interest settings.');
+    }
   }
 
   useEffect(() => {
-    loadRules();
+    let active = true;
+    fetch('/api/super-admin/interest-settings')
+      .then(async (response) => ({ response, data: await response.json() }))
+      .then(({ response, data }) => {
+        if (!active) return;
+        if (!response.ok) {
+          setError(data.error || 'Could not load interest settings.');
+          return;
+        }
+        setRules(data.rules || []);
+        const currentRule = data.rules?.find((rule: InterestRule) => rule.status === 'ACTIVE');
+        if (currentRule) {
+          setEnabled(currentRule.enabled);
+          setAnnualRatePercent(currentRule.annualRateBps / 100);
+          setCalculationMethod(currentRule.calculationMethod);
+          setCalculationFrequency(currentRule.calculationFrequency);
+          setGracePeriodDays(currentRule.gracePeriodDays);
+          setInterestStartDate(currentRule.interestStartDate);
+          setEligibleBalanceRupees(currentRule.eligibleBalancePaise / 100);
+          setMaxInterestCapRupees(
+            currentRule.maxInterestCapPaise === null ? 0 : currentRule.maxInterestCapPaise / 100
+          );
+          setRoundingMethod(currentRule.roundingMethod);
+          setEffectiveDate(currentRule.effectiveDate);
+        }
+        if (data.latePenalty) {
+          setLatePenaltyEnabled(data.latePenalty.enabled);
+          setLatePenaltyDueDay(data.latePenalty.dueDay);
+          setLatePenaltyAmountRupees(data.latePenalty.amountPaise / 100);
+        }
+      })
+      .catch(() => {
+        if (active) setError('Network error while loading interest settings.');
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
-    const res = await fetch('/api/super-admin/interest-settings', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        enabled,
-        annualRatePercent: Number(annualRatePercent),
-        calculationMethod,
-        calculationFrequency,
-        gracePeriodDays: Number(gracePeriodDays),
-        interestStartDate,
-        eligibleBalanceRupees: Number(eligibleBalanceRupees),
-        maxInterestCapRupees: Number(maxInterestCapRupees),
-        roundingMethod,
-        effectiveDate,
-      }),
-    });
-    if (res.ok) {
+    setError('');
+    try {
+      const res = await fetch('/api/super-admin/interest-settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          enabled,
+          annualRatePercent: Number(annualRatePercent),
+          calculationMethod,
+          calculationFrequency,
+          gracePeriodDays: Number(gracePeriodDays),
+          interestStartDate,
+          eligibleBalanceRupees: Number(eligibleBalanceRupees),
+          maxInterestCapRupees: Number(maxInterestCapRupees),
+          roundingMethod,
+          effectiveDate,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to save interest configuration.');
       setToast('New interest configuration saved and activated for future billing.');
-      loadRules();
+      await loadRules();
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Network error while saving interest settings.');
+    }
+  }
+
+  async function savePenalty() {
+    setError('');
+    try {
+      const res = await fetch('/api/super-admin/interest-settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          enabled: latePenaltyEnabled,
+          dueDay: Number(latePenaltyDueDay),
+          amountRupees: Number(latePenaltyAmountRupees),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to save late penalty rule.');
+      setToast('Late penalty rule saved and will apply to payments recorded after the due day.');
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Network error while saving late penalty rule.');
     }
   }
 
@@ -80,6 +150,12 @@ export function InterestSettingsClient() {
         title="Interest Settings"
         description="Configure late-payment interest rules. Historical finalized interest records are never silently recalculated."
       />
+
+      {error && (
+        <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          <span>{error}</span>
+        </div>
+      )}
 
       {toast && (
         <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm flex items-center gap-2">
@@ -133,11 +209,7 @@ export function InterestSettingsClient() {
           </div>
           <button
             type="button"
-            onClick={() =>
-              setToast(
-                `One-time late penalty of ₹${latePenaltyAmountRupees} after the ${latePenaltyDueDay}th of every month saved.`
-              )
-            }
+            onClick={savePenalty}
             className="px-4 py-2 bg-[#2563EB] hover:bg-blue-700 text-white text-sm font-medium rounded-lg cursor-pointer"
           >
             Save Penalty Rule

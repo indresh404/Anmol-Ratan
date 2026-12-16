@@ -91,7 +91,7 @@ export async function listWingsRooms(accessToken?: string): Promise<DbWingRoom[]
   const supabase = getSupabaseServerClient(accessToken);
   const { data, error } = await supabase
     .from('rooms')
-    .select('*')
+    .select('id, wing, room_number, bhk, created_at, updated_at')
     .order('wing', { ascending: true })
     .order('room_number', { ascending: true });
 
@@ -119,7 +119,7 @@ export async function upsertWingRoom(
       },
       { onConflict: 'wing,room_number' }
     )
-    .select('*')
+    .select('id, wing, room_number, bhk, created_at, updated_at')
     .single();
 
   if (error) throw new Error(error.message);
@@ -143,7 +143,7 @@ export async function getUserRoomMapping(
   const supabase = getSupabaseServerClient(accessToken);
   const { data, error } = await supabase
     .from('user_rooms')
-    .select('*, rooms(*)')
+    .select('*, rooms(id, wing, room_number, bhk, created_at, updated_at)')
     .eq('user_id', userId)
     .maybeSingle();
 
@@ -166,7 +166,7 @@ export async function completeResidentProfile(
 
   const { data: room, error: roomError } = await supabase
     .from('rooms')
-    .select('*')
+    .select('id, wing, room_number, bhk, created_at, updated_at')
     .eq('wing', params.wing)
     .eq('room_number', params.room_number)
     .maybeSingle();
@@ -206,7 +206,7 @@ export async function completeResidentProfile(
       },
       { onConflict: 'user_id' }
     )
-    .select('*, rooms(*)')
+    .select('*, rooms(id, wing, room_number, bhk, created_at, updated_at)')
     .single();
 
   if (mapError) throw new Error(mapError.message);

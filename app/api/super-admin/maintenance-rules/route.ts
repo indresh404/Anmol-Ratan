@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server';
+import { randomUUID } from 'crypto';
 import { z } from 'zod';
 import { requireSuperAdminSession } from '@/lib/super-admin/auth';
-import { appendAuditLog, readDatabase, writeDatabase } from '@/lib/super-admin/store';
+import { getSuperAdminSettings, recordSuperAdminAction, updateSuperAdminSettings } from '@/lib/super-admin/database';
 import { rupeesToPaise } from '@/lib/super-admin/money';
 
 const ruleSchema = z.object({
-  ruleName: z.string().min(2),
+  ruleName: z.string().trim().min(2).max(120),
   chargeType: z.enum([
     'FIXED',
     'BHK_BASED',
@@ -17,11 +18,11 @@ const ruleSchema = z.object({
   ]),
   applicableBhk: z.string().min(1),
   occupancyCategory: z.enum(['ALL', 'OWNER', 'NON_OWNER']).optional().default('ALL'),
-  amountRupees: z.number().min(0),
+  amountRupees: z.number().finite().min(0).max(10000000),
   frequency: z.enum(['MONTHLY', 'QUARTERLY', 'ONE_TIME']),
-  effectiveDate: z.string().min(4),
+  effectiveDate: z.string().date(),
   applicableWings: z.string().min(1),
-  description: z.string().optional().default(''),
+  description: z.string().max(1000).optional().default(''),
 });
 
 export async function GET() {
@@ -30,11 +31,18 @@ export async function GET() {
   } catch {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
-  const db = readDatabase();
-  return NextResponse.json({ rules: db.maintenanceRules });
+  try {
+    const settings = await getSuperAdminSettings();
+    return NextResponse.json({ rules: settings.maintenance_rules }, { headers: { 'Cache-Control': 'no-store' } });
+  } catch (error) {
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : 'Failed to load maintenance rules.' },
+      { status: 500 }
+    );
+  }
 }
 
-export async function POST(req: Request) {
+export async function POST(request: Request) {
   let session;
   try {
     session = await requireSuperAdminSession();
@@ -43,48 +51,38 @@ export async function POST(req: Request) {
   }
 
   try {
-    const body = await req.json();
-    const parsed = ruleSchema.safeParse(body);
+    const parsed = ruleSchema.safeParse(await request.json());
     if (!parsed.success) {
-      return NextResponse.json({ error: parsed.error.issues[0]?.message || 'Invalid rule' }, { status: 400 });
+      return NextResponse.json({ error: parsed.error.issues[0]?.message || 'Invalid maintenance rule.' }, { status: 400 });
     }
 
-    const db = readDatabase();
     const rule = {
-      id: `MR-${String(db.maintenanceRules.length + 1).padStart(3, '0')}`,
-      ruleName: parsed.data.ruleName,
-      chargeType: parsed.data.chargeType,
-      applicableBhk: parsed.data.applicableBhk,
-      occupancyCategory: parsed.data.occupancyCategory,
+      id: randomUUID(),
+      ...parsed.data,
       amountPaise: rupeesToPaise(parsed.data.amountRupees),
-      frequency: parsed.data.frequency,
-      effectiveDate: parsed.data.effectiveDate,
-      applicableWings: parsed.data.applicableWings,
-      description: parsed.data.description,
-      status: 'ACTIVE' as const,
+      status: 'ACTIVE',
       createdAt: new Date().toISOString(),
     };
-
-    db.maintenanceRules.unshift(rule);
-    appendAuditLog(db, {
-      userId: session.userId,
-      actor: session.name,
-      role: 'SUPER_ADMIN',
-      action: 'CREATE_MAINTENANCE_RULE',
-      module: 'MAINTENANCE_RULES',
-      relatedRecordId: rule.id,
-      previousValue: null,
-      newValue: rule,
-      reason: `Created maintenance rule ${rule.ruleName} effective ${rule.effectiveDate}`,
+    const settings = await getSuperAdminSettings();
+    const updated = await updateSuperAdminSettings(session.userId, {
+      maintenance_rules: [rule, ...settings.maintenance_rules],
     });
-    writeDatabase(db);
-    return NextResponse.json({ rule }, { status: 201 });
-  } catch {
-    return NextResponse.json({ error: 'Failed to create rule' }, { status: 500 });
+    await recordSuperAdminAction(
+      { userId: session.userId, email: session.email },
+      'MAINTENANCE_RULE_CREATED',
+      rule.id,
+      { ruleName: rule.ruleName, amountPaise: rule.amountPaise }
+    );
+    return NextResponse.json({ rule, rules: updated.maintenance_rules }, { status: 201 });
+  } catch (error) {
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : 'Failed to save maintenance rule.' },
+      { status: 500 }
+    );
   }
 }
 
-export async function PATCH(req: Request) {
+export async function PATCH(request: Request) {
   let session;
   try {
     session = await requireSuperAdminSession();
@@ -93,27 +91,31 @@ export async function PATCH(req: Request) {
   }
 
   try {
-    const { id } = await req.json();
-    const db = readDatabase();
-    const rule = db.maintenanceRules.find((r) => r.id === id);
-    if (!rule) return NextResponse.json({ error: 'Rule not found' }, { status: 404 });
+    const body = await request.json();
+    const id = z.string().uuid().safeParse(body.id);
+    if (!id.success) return NextResponse.json({ error: 'Invalid maintenance rule id.' }, { status: 400 });
 
-    const prev = rule.status;
-    rule.status = rule.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
-    appendAuditLog(db, {
-      userId: session.userId,
-      actor: session.name,
-      role: 'SUPER_ADMIN',
-      action: 'TOGGLE_MAINTENANCE_RULE',
-      module: 'MAINTENANCE_RULES',
-      relatedRecordId: rule.id,
-      previousValue: { status: prev },
-      newValue: { status: rule.status },
-      reason: `Rule ${rule.ruleName} set to ${rule.status}`,
-    });
-    writeDatabase(db);
-    return NextResponse.json({ rule });
-  } catch {
-    return NextResponse.json({ error: 'Failed to update rule' }, { status: 500 });
+    const settings = await getSuperAdminSettings();
+    const ruleIndex = settings.maintenance_rules.findIndex((rule) => rule.id === id.data);
+    if (ruleIndex === -1) return NextResponse.json({ error: 'Maintenance rule not found.' }, { status: 404 });
+
+    const rules = settings.maintenance_rules.map((rule, index) =>
+      index === ruleIndex
+        ? { ...rule, status: rule.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE' }
+        : rule
+    );
+    const updated = await updateSuperAdminSettings(session.userId, { maintenance_rules: rules });
+    await recordSuperAdminAction(
+      { userId: session.userId, email: session.email },
+      'MAINTENANCE_RULE_STATUS_CHANGED',
+      id.data,
+      { status: rules[ruleIndex].status }
+    );
+    return NextResponse.json({ rule: rules[ruleIndex], rules: updated.maintenance_rules });
+  } catch (error) {
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : 'Failed to update maintenance rule.' },
+      { status: 500 }
+    );
   }
 }

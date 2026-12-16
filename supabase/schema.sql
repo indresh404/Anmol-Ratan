@@ -2,8 +2,8 @@
 -- Anmol Ratan — Supabase schema (fresh install)
 --
 -- Run this entire file once in a new Supabase project (SQL Editor).
--- There is no other migration file. This file always contains the complete,
--- clean CREATE TABLE setup for the app.
+-- Existing installations should run supabase/super-admin-migration.sql after
+-- their existing schema to add the Super Admin billing tables and room fees.
 --
 -- Tables:
 --   public.users            resident / admin / Super Admin profiles + role
@@ -11,6 +11,8 @@
 --   public.user_rooms       resident room choice + admin approval flag
 --   public.invitations      Super Admin invitations bound to auth user id
 --   public.auth_audit_logs  invitation / auth / MFA / role-change audit trail
+--   public.super_admin_settings singleton society, maintenance and penalty settings
+--   public.maintenance_payments monthly room payment ledger
 -- ============================================================================
 
 create extension if not exists "pgcrypto";
@@ -308,7 +310,8 @@ create policy "Users update own profile"
   with check (id = auth.uid());
 
 -- rooms (readable by everyone; writes only through service role)
-grant select on public.rooms to anon, authenticated;
+grant select (id, wing, room_number, bhk, created_at, updated_at)
+  on public.rooms to anon, authenticated;
 
 create policy "Rooms are readable"
   on public.rooms for select to anon, authenticated
@@ -358,28 +361,91 @@ grant select, insert, update, delete on public.invitations to service_role;
 grant select, insert, update, delete on public.auth_audit_logs to service_role;
 grant usage, select on all sequences in schema public to service_role;
 
--- ============================================================================
--- SEED — room inventory (wings A/B/C, 3-digit room numbers, 1/2 BHK only)
--- ============================================================================
-insert into public.rooms (wing, room_number, bhk) values
-  ('A', '001', '1 BHK'),
-  ('A', '101', '2 BHK'),
-  ('A', '102', '2 BHK'),
-  ('A', '103', '1 BHK'),
-  ('A', '104', '1 BHK'),
-  ('A', '701', '2 BHK'),
-  ('A', '702', '2 BHK'),
-  ('B', '001', '1 BHK'),
-  ('B', '101', '2 BHK'),
-  ('B', '102', '2 BHK'),
-  ('B', '103', '1 BHK'),
-  ('B', '104', '1 BHK'),
-  ('B', '701', '2 BHK'),
-  ('B', '702', '2 BHK'),
-  ('C', '001', '1 BHK'),
-  ('C', '101', '2 BHK'),
-  ('C', '102', '2 BHK'),
-  ('C', '103', '1 BHK'),
-  ('C', '104', '1 BHK'),
-  ('C', '701', '2 BHK'),
-  ('C', '702', '2 BHK');
+-- Super Admin settings and monthly maintenance ledger. The matching
+-- supabase/super-admin-migration.sql can also be run on an existing install.
+alter table public.rooms
+  add column if not exists monthly_fee_paise bigint not null default 0
+  check (monthly_fee_paise >= 0);
+
+revoke select on public.rooms from anon, authenticated;
+grant select (id, wing, room_number, bhk, created_at, updated_at)
+  on public.rooms to anon, authenticated;
+
+create table if not exists public.super_admin_settings (
+  id smallint primary key default 1 check (id = 1),
+  society jsonb not null default '{}'::jsonb,
+  maintenance_rules jsonb not null default '[]'::jsonb,
+  interest_rules jsonb not null default '[]'::jsonb,
+  late_penalty jsonb not null default '{"enabled":false,"dueDay":15,"amountPaise":0}'::jsonb,
+  updated_by uuid references public.users (id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+insert into public.super_admin_settings (id)
+values (1)
+on conflict (id) do nothing;
+
+create table if not exists public.maintenance_payments (
+  id uuid primary key default gen_random_uuid(),
+  room_id uuid not null references public.rooms (id) on delete restrict,
+  resident_user_id uuid references public.users (id) on delete set null,
+  billing_year smallint not null check (billing_year between 2000 and 2200),
+  billing_month smallint not null check (billing_month between 1 and 12),
+  due_date date not null,
+  maintenance_amount_paise bigint not null check (maintenance_amount_paise >= 0),
+  late_penalty_paise bigint not null default 0 check (late_penalty_paise >= 0),
+  paid_amount_paise bigint not null default 0 check (paid_amount_paise >= 0),
+  status text not null default 'UNPAID'
+    check (status in ('UNPAID', 'PAID')),
+  paid_at timestamptz,
+  created_by uuid references public.users (id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint uq_maintenance_payments_period unique (room_id, billing_year, billing_month)
+);
+
+create index if not exists idx_maintenance_payments_year_status
+  on public.maintenance_payments (billing_year, status);
+create index if not exists idx_maintenance_payments_room
+  on public.maintenance_payments (room_id, billing_year, billing_month);
+
+drop trigger if exists trg_super_admin_settings_updated_at on public.super_admin_settings;
+create trigger trg_super_admin_settings_updated_at
+  before update on public.super_admin_settings
+  for each row execute function public.set_updated_at();
+
+drop trigger if exists trg_maintenance_payments_updated_at on public.maintenance_payments;
+create trigger trg_maintenance_payments_updated_at
+  before update on public.maintenance_payments
+  for each row execute function public.set_updated_at();
+
+alter table public.super_admin_settings enable row level security;
+alter table public.maintenance_payments enable row level security;
+revoke all on public.super_admin_settings from anon, authenticated;
+revoke all on public.maintenance_payments from anon, authenticated;
+grant select, insert, update, delete on public.super_admin_settings to service_role;
+grant select, insert, update, delete on public.maintenance_payments to service_role;
+
+create or replace function public.delete_room_and_assignments(p_room_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not exists (select 1 from public.rooms where id = p_room_id) then
+    raise exception 'Room not found.' using errcode = 'P0002';
+  end if;
+
+  if exists (select 1 from public.maintenance_payments where room_id = p_room_id) then
+    raise exception 'Room has payment history.' using errcode = '23503';
+  end if;
+
+  delete from public.user_rooms where room_id = p_room_id;
+  delete from public.rooms where id = p_room_id;
+end;
+$$;
+
+revoke all on function public.delete_room_and_assignments(uuid) from public, anon, authenticated;
+grant execute on function public.delete_room_and_assignments(uuid) to service_role;

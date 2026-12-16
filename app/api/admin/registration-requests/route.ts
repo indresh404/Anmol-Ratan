@@ -13,7 +13,7 @@ export async function GET() {
     const { data, error } = await supabase
       .from('resident_registration_requests')
       .select(
-        'id, full_name, email, phone, room_id, occupancy_type, status, rejection_reason, reviewed_by, reviewed_at, created_at, rooms(wing, room_number, bhk)'
+        'id, full_name, email, phone, flat_id, occupancy_type, status, rejection_reason, reviewed_by, reviewed_at, created_at, flats(wing, room_no, bhk)'
       )
       .order('created_at', { ascending: false });
 

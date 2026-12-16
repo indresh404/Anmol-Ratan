@@ -25,14 +25,16 @@ interface DashboardData {
   totalBilledPaise: number;
   unpaidCount: number;
   unpaidAmountPaise: number;
+  paymentsToVerifyCount: number;
+  pendingRequestsCount: number;
   recentBills: Array<{
-    id: string;
+    bill_id: number;
+    billing_month: number;
+    billing_year: number;
     due_date: string;
-    maintenance_amount_paise: number;
-    late_penalty_paise: number;
+    total_amount: number;
     status: string;
-    rooms?: { wing?: string; room_number?: string } | Array<{ wing?: string; room_number?: string }> | null;
-    users?: { name?: string } | Array<{ name?: string }> | null;
+    flats?: { wing?: string; room_no?: string } | Array<{ wing?: string; room_no?: string }> | null;
   }>;
 }
 
@@ -73,6 +75,8 @@ export function DashboardClient() {
   const totalBilledPaise = live?.totalBilledPaise ?? 0;
   const unpaidFlatsCount = live?.unpaidCount ?? 0;
   const overdueAmountPaise = live?.unpaidAmountPaise ?? 0;
+  const paymentsToVerifyCount = live?.paymentsToVerifyCount ?? 0;
+  const pendingRequestsCount = live?.pendingRequestsCount ?? 0;
 
   return (
     <div className="space-y-6">
@@ -112,15 +116,15 @@ export function DashboardClient() {
         />
         <StatCard
           title="Payments to Verify"
-          value={0}
-          subtitle="No pending submissions"
+          value={loading ? '—' : paymentsToVerifyCount}
+          subtitle={paymentsToVerifyCount === 0 ? 'No pending submissions' : 'Awaiting verification'}
           icon={CheckCircle2}
           tone="amber"
         />
         <StatCard
           title="Open Resident Requests"
-          value={0}
-          subtitle="No open requests"
+          value={loading ? '—' : pendingRequestsCount}
+          subtitle={pendingRequestsCount === 0 ? 'No open requests' : 'Pending review'}
           icon={MessageSquareWarning}
           tone="blue"
         />
@@ -172,7 +176,7 @@ export function DashboardClient() {
               <thead>
                 <tr className="border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase">
                   <th className="py-2.5 pr-4">Flat</th>
-                  <th className="py-2.5 pr-4">Resident</th>
+                  <th className="py-2.5 pr-4">Period</th>
                   <th className="py-2.5 pr-4">Due Date</th>
                   <th className="py-2.5 pr-4 text-right">Amount</th>
                   <th className="py-2.5">Status</th>
@@ -180,22 +184,21 @@ export function DashboardClient() {
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
                 {live.recentBills.map((bill) => {
-                  const room = Array.isArray(bill.rooms) ? bill.rooms[0] : bill.rooms;
-                  const usr = Array.isArray(bill.users) ? bill.users[0] : bill.users;
+                  const flat = Array.isArray(bill.flats) ? bill.flats[0] : bill.flats;
                   return (
-                    <tr key={bill.id} className="hover:bg-slate-50">
+                    <tr key={bill.bill_id} className="hover:bg-slate-50">
                       <td className="py-3 pr-4 font-semibold text-slate-900">
-                        {room ? `${room.wing}-${room.room_number}` : '—'}
+                        {flat ? `${flat.wing}-${flat.room_no}` : '—'}
                       </td>
-                      <td className="py-3 pr-4 text-slate-700">{usr?.name || 'Unassigned'}</td>
+                      <td className="py-3 pr-4 text-slate-700">
+                        {bill.billing_month}/{bill.billing_year}
+                      </td>
                       <td className="py-3 pr-4 text-slate-500 text-xs">{bill.due_date}</td>
                       <td className="py-3 pr-4 text-right font-semibold text-slate-900">
-                        {formatINR(
-                          (bill.maintenance_amount_paise || 0) + (bill.late_penalty_paise || 0)
-                        )}
+                        {formatINR(Math.round(Number(bill.total_amount || 0) * 100))}
                       </td>
                       <td className="py-3">
-                        <StatusBadge status={bill.status} />
+                        <StatusBadge status={String(bill.status || '').toUpperCase()} />
                       </td>
                     </tr>
                   );

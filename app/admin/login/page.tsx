@@ -106,22 +106,6 @@ export default function AdminLoginPage() {
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>
-
-          <div className="relative flex items-center py-1">
-            <div className="flex-grow border-t border-slate-200" />
-            <span className="shrink-0 mx-3 text-[11px] font-medium text-slate-400 uppercase">
-              Static Preview
-            </span>
-            <div className="flex-grow border-t border-slate-200" />
-          </div>
-
-          <button
-            type="button"
-            onClick={() => router.push('/admin/dashboard')}
-            className="w-full py-2.5 px-4 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-sm font-medium transition-colors cursor-pointer"
-          >
-            Skip Login for Now
-          </button>
         </div>
 
         <div className="text-center">

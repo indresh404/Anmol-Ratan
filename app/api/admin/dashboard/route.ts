@@ -8,49 +8,77 @@ export async function GET() {
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+
     const supabase = getSupabaseAdminClient();
 
-    const [{ count: totalFlats }, { data: payments, error: payError }] = await Promise.all([
-      supabase.from('rooms').select('*', { count: 'exact', head: true }),
+    const [
+      { count: totalFlats, error: flatsErr },
+      { data: bills, error: billsErr },
+      { data: payments, error: payErr },
+      { count: pendingRequestsCount, error: reqErr },
+    ] = await Promise.all([
+      supabase.from('flats').select('*', { count: 'exact', head: true }),
       supabase
-        .from('maintenance_payments')
+        .from('maintenance_bills')
         .select(
-          'id, room_id, billing_year, billing_month, due_date, maintenance_amount_paise, late_penalty_paise, paid_amount_paise, status, paid_at, rooms(wing, room_number), users:resident_user_id(name)'
+          'bill_id, flat_id, billing_month, billing_year, base_amount, late_fee, total_amount, due_date, status, generated_at, flats(wing, room_no)'
         )
         .order('billing_year', { ascending: false })
         .order('billing_month', { ascending: false })
         .limit(100),
+      supabase.from('payments').select('payment_id, amount, status'),
+      supabase
+        .from('resident_registration_requests')
+        .select('*', { count: 'exact', head: true })
+        .eq('status', 'Pending'),
     ]);
 
-    if (payError) {
-      return NextResponse.json({ error: payError.message }, { status: 500 });
+    const firstError = flatsErr || billsErr || payErr || reqErr;
+    if (firstError) {
+      return NextResponse.json({ error: firstError.message }, { status: 500 });
     }
 
-    const rows = payments || [];
-    let totalCollectedPaise = 0;
+    const billRows = bills || [];
     let totalBilledPaise = 0;
     let unpaidCount = 0;
     let unpaidAmountPaise = 0;
 
-    for (const p of rows) {
-      const billed = (p.maintenance_amount_paise || 0) + (p.late_penalty_paise || 0);
-      totalBilledPaise += billed;
-      if (p.status === 'PAID') {
-        totalCollectedPaise += p.paid_amount_paise || billed;
-      } else {
+    for (const b of billRows) {
+      const totalPaise = Math.round(Number(b.total_amount || 0) * 100);
+      totalBilledPaise += totalPaise;
+      const st = String(b.status || '').trim().toLowerCase();
+      if (st !== 'paid' && st !== 'cancelled') {
         unpaidCount += 1;
-        unpaidAmountPaise += Math.max(0, billed - (p.paid_amount_paise || 0));
+        unpaidAmountPaise += totalPaise;
       }
     }
 
-    return NextResponse.json({
-      totalFlats: totalFlats ?? 0,
-      totalCollectedPaise,
-      totalBilledPaise,
-      unpaidCount,
-      unpaidAmountPaise,
-      recentBills: rows.slice(0, 6),
-    });
+    const paymentRows = payments || [];
+    let totalCollectedPaise = 0;
+    let paymentsToVerifyCount = 0;
+
+    for (const p of paymentRows) {
+      const st = String(p.status || '').trim().toLowerCase();
+      if (st === 'approved' || st === 'verified' || st === 'paid') {
+        totalCollectedPaise += Math.round(Number(p.amount || 0) * 100);
+      } else if (st === 'pending' || st === 'submitted') {
+        paymentsToVerifyCount += 1;
+      }
+    }
+
+    return NextResponse.json(
+      {
+        totalFlats: totalFlats ?? 0,
+        totalCollectedPaise,
+        totalBilledPaise,
+        unpaidCount,
+        unpaidAmountPaise,
+        paymentsToVerifyCount,
+        pendingRequestsCount: pendingRequestsCount ?? 0,
+        recentBills: billRows.slice(0, 6),
+      },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Failed to load dashboard.' },

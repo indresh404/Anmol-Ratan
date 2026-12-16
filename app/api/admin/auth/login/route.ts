@@ -25,16 +25,28 @@ export async function POST(request: NextRequest) {
     const adminClient = getSupabaseAdminClient();
     const { data: profile, error: profileError } = await adminClient
       .from('users')
-      .select('id, email, name, user_type, active')
-      .eq('id', data.user.id)
+      .select('user_id, email, name, type, status')
+      .eq('user_id', data.user.id)
       .maybeSingle();
 
-    if (profileError || !profile || !profile.active) {
+    if (profileError) {
+      console.error('[admin/login] public.users query error:', profileError.message);
       await supabase.auth.signOut();
-      return NextResponse.json({ error: 'Account is inactive or not found.' }, { status: 403 });
+      return NextResponse.json({ error: 'Unable to verify account in database.' }, { status: 500 });
     }
 
-    if (profile.user_type !== 'Admin' && profile.user_type !== 'SuperAdmin') {
+    if (!profile) {
+      await supabase.auth.signOut();
+      return NextResponse.json({ error: 'Account not found in society directory.' }, { status: 403 });
+    }
+
+    if (String(profile.status || '').trim().toLowerCase() !== 'active') {
+      await supabase.auth.signOut();
+      return NextResponse.json({ error: 'Account is inactive.' }, { status: 403 });
+    }
+
+    const normalizedRole = String(profile.type || '').trim().toLowerCase();
+    if (normalizedRole !== 'admin' && normalizedRole !== 'super_admin') {
       await supabase.auth.signOut();
       return NextResponse.json(
         { error: 'This account does not have Admin portal access.' },
@@ -44,10 +56,10 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       user: {
-        id: profile.id,
+        id: profile.user_id,
         name: profile.name || 'Committee Member',
         email: profile.email,
-        role: profile.user_type,
+        role: normalizedRole === 'super_admin' ? 'SuperAdmin' : 'Admin',
       },
     });
   } catch (err) {

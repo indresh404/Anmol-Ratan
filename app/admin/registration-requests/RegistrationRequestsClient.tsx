@@ -18,6 +18,7 @@ interface RegRequestRow {
   reviewed_at?: string | null;
   created_at: string;
   rooms?: { wing?: string; room_number?: string; bhk?: string } | Array<{ wing?: string; room_number?: string; bhk?: string }> | null;
+  flats?: { wing?: string; room_no?: string; bhk?: number } | Array<{ wing?: string; room_no?: string; bhk?: number }> | null;
   reviewer?: { name?: string } | Array<{ name?: string }> | null;
 }
 
@@ -117,6 +118,8 @@ export function RegistrationRequestsClient() {
   }, [requests, statusFilter]);
 
   function getFlatLabel(row: RegRequestRow) {
+    const flat = Array.isArray(row.flats) ? row.flats[0] : row.flats;
+    if (flat?.wing && flat?.room_no) return `${flat.wing}-${flat.room_no}`;
     const room = Array.isArray(row.rooms) ? row.rooms[0] : row.rooms;
     return room ? `${room.wing}-${room.room_number}` : '—';
   }

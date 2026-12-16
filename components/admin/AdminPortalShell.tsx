@@ -1,35 +1,43 @@
 'use client';
 
 import { ReactNode, useEffect, useState } from 'react';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { AdminPortalSidebar } from './AdminPortalSidebar';
 import { AdminPortalHeader } from './AdminPortalHeader';
 
-export function AdminPortalShell({ children }: { children: ReactNode }) {
+interface AdminPortalShellProps {
+  children: ReactNode;
+  authenticated: boolean;
+  initialName: string;
+  initialEmail: string;
+}
+
+export function AdminPortalShell({
+  children,
+  authenticated,
+  initialName,
+  initialEmail,
+}: AdminPortalShellProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [userName, setUserName] = useState('Committee Member');
-  const [userEmail, setUserEmail] = useState('');
+
+  const isLoginPage = pathname === '/admin/login';
 
   useEffect(() => {
-    if (pathname === '/admin/login') return;
-    let active = true;
-    fetch('/api/admin/profile', { credentials: 'same-origin', cache: 'no-store' })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (!active || !data?.profile) return;
-        setUserName(data.profile.name || 'Committee Member');
-        setUserEmail(data.profile.email || '');
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [pathname]);
+    if (!isLoginPage && !authenticated) {
+      router.replace('/admin/login');
+    }
+  }, [isLoginPage, authenticated, router]);
 
-  if (pathname === '/admin/login') {
+  if (isLoginPage) {
     return <>{children}</>;
+  }
+
+  // Never render protected Admin content if unauthenticated (prevents dashboard flash)
+  if (!authenticated) {
+    return <div className="min-h-screen bg-[#F1F5F9]" />;
   }
 
   function handleToggleSidebar() {
@@ -49,8 +57,8 @@ export function AdminPortalShell({ children }: { children: ReactNode }) {
       />
       <div className="flex-1 flex flex-col min-w-0">
         <AdminPortalHeader
-          userName={userName}
-          userEmail={userEmail}
+          userName={initialName || 'Committee Member'}
+          userEmail={initialEmail}
           onToggleSidebar={handleToggleSidebar}
         />
         <main className="flex-1 p-4 lg:p-6 max-w-[1440px] w-full mx-auto">{children}</main>

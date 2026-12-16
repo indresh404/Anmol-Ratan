@@ -19,7 +19,7 @@ export async function POST(
     // 1. Fetch and verify request is still Pending
     const { data: reqRow, error: reqErr } = await supabase
       .from('resident_registration_requests')
-      .select('id, full_name, email, phone, room_id, occupancy_type, status')
+      .select('id, full_name, email, phone, flat_id, occupancy_type, status')
       .eq('id', id)
       .maybeSingle();
 
@@ -36,14 +36,14 @@ export async function POST(
 
     const email = reqRow.email.trim().toLowerCase();
 
-    // 2. Locate existing user via indexed public.users lookup (avoids slow listUsers())
+    // 2. Locate existing user via indexed public.users lookup
     const { data: existingUser } = await supabase
       .from('users')
-      .select('id')
+      .select('user_id')
       .ilike('email', email)
       .maybeSingle();
 
-    let userId = existingUser?.id;
+    let userId = existingUser?.user_id;
     if (!userId) {
       const { data: createdAuth, error: authErr } = await supabase.auth.admin.createUser({
         email,
@@ -58,37 +58,55 @@ export async function POST(
       userId = createdAuth.user.id;
     }
 
-    // 4. Upsert public.users with Resident role & active = true
+    // 3. Upsert public.users with Resident role & active status
     const { error: userErr } = await supabase.from('users').upsert(
       {
-        id: userId,
+        user_id: userId,
         email,
         name: reqRow.full_name,
         phone: reqRow.phone,
-        user_type: 'Resident',
-        profile_completed: true,
-        active: true,
+        type: 'resident',
+        status: 'active',
       },
-      { onConflict: 'id' }
+      { onConflict: 'user_id' }
     );
 
     if (userErr) {
       return NextResponse.json({ error: userErr.message }, { status: 500 });
     }
 
-    // 5. Upsert public.user_rooms with approved = true
-    const { error: urErr } = await supabase.from('user_rooms').upsert(
+    // 4. Upsert public.resident_details
+    const { error: detailsErr } = await supabase.from('resident_details').upsert(
       {
-        user_id: userId,
-        room_id: reqRow.room_id,
+        resident_id: userId,
         occupancy_type: reqRow.occupancy_type,
-        approved: true,
       },
-      { onConflict: 'user_id' }
+      { onConflict: 'resident_id' }
     );
 
-    if (urErr) {
-      return NextResponse.json({ error: urErr.message }, { status: 500 });
+    if (detailsErr) {
+      return NextResponse.json({ error: detailsErr.message }, { status: 500 });
+    }
+
+    // 5. Create or update public.flat_assignments (prevent duplicate resident-to-flat assignments)
+    const { data: existingAssign } = await supabase
+      .from('flat_assignments')
+      .select('assignment_id')
+      .eq('resident_id', userId)
+      .eq('flat_id', reqRow.flat_id)
+      .maybeSingle();
+
+    if (!existingAssign) {
+      const { error: assignErr } = await supabase.from('flat_assignments').insert({
+        resident_id: userId,
+        flat_id: reqRow.flat_id,
+        approval_status: 'approved',
+        approved_by: session.userId,
+        approved_at: new Date().toISOString(),
+      });
+      if (assignErr) {
+        return NextResponse.json({ error: assignErr.message }, { status: 500 });
+      }
     }
 
     // 6. Mark request Approved

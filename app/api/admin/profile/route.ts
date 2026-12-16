@@ -18,15 +18,30 @@ export async function GET() {
     const supabase = getSupabaseAdminClient();
     const { data, error } = await supabase
       .from('users')
-      .select('id, email, name, phone, user_type, profile_completed, active, created_at, updated_at')
-      .eq('id', session.userId)
+      .select('user_id, email, name, phone, type, status, created_at, updated_at')
+      .eq('user_id', session.userId)
       .maybeSingle();
 
     if (error || !data) {
       return NextResponse.json({ error: error?.message || 'Profile not found' }, { status: 404 });
     }
 
-    return NextResponse.json({ profile: data }, { headers: { 'Cache-Control': 'no-store' } });
+    return NextResponse.json(
+      {
+        profile: {
+          id: data.user_id,
+          email: data.email,
+          name: data.name,
+          phone: data.phone,
+          user_type: data.type,
+          profile_completed: true,
+          active: String(data.status || '').toLowerCase() === 'active',
+          created_at: data.created_at,
+          updated_at: data.updated_at,
+        },
+      },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Failed to load profile' },
@@ -58,15 +73,27 @@ export async function PATCH(req: NextRequest) {
         name: parsed.data.name,
         phone: parsed.data.phone,
       })
-      .eq('id', session.userId)
-      .select('id, email, name, phone, user_type, profile_completed, active, created_at, updated_at')
+      .eq('user_id', session.userId)
+      .select('user_id, email, name, phone, type, status, created_at, updated_at')
       .single();
 
     if (error || !data) {
       return NextResponse.json({ error: error?.message || 'Failed to update profile' }, { status: 500 });
     }
 
-    return NextResponse.json({ profile: data });
+    return NextResponse.json({
+      profile: {
+        id: data.user_id,
+        email: data.email,
+        name: data.name,
+        phone: data.phone,
+        user_type: data.type,
+        profile_completed: true,
+        active: String(data.status || '').toLowerCase() === 'active',
+        created_at: data.created_at,
+        updated_at: data.updated_at,
+      },
+    });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Failed to update profile' },

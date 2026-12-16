@@ -1,5 +1,6 @@
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import { createSupabaseServerAuthClient } from '@/lib/supabase/ssr';
+import { cookies } from 'next/headers';
 import { connection } from 'next/server';
 
 export interface AdminSession {
@@ -12,6 +13,12 @@ export interface AdminSession {
 export async function getAdminSession(): Promise<AdminSession | null> {
   await connection();
   try {
+    const cookieStore = await cookies();
+    const hasSupabaseCookie = cookieStore
+      .getAll()
+      .some((c) => c.name.startsWith('sb-') && c.value.length > 0);
+    if (!hasSupabaseCookie) return null;
+
     const supabase = await createSupabaseServerAuthClient();
     const {
       data: { user },
@@ -23,20 +30,22 @@ export async function getAdminSession(): Promise<AdminSession | null> {
     const adminClient = getSupabaseAdminClient();
     const { data: profile, error: profileError } = await adminClient
       .from('users')
-      .select('id, email, name, user_type, active')
-      .eq('id', user.id)
+      .select('user_id, email, name, type, status')
+      .eq('user_id', user.id)
       .maybeSingle();
 
-    if (profileError || !profile || !profile.active) return null;
-    if (profile.user_type !== 'Admin' && profile.user_type !== 'SuperAdmin') {
+    if (profileError || !profile) return null;
+    if (String(profile.status || '').trim().toLowerCase() !== 'active') return null;
+    const normalizedRole = String(profile.type || '').trim().toLowerCase();
+    if (normalizedRole !== 'admin' && normalizedRole !== 'super_admin') {
       return null;
     }
 
     return {
-      userId: profile.id,
+      userId: profile.user_id,
       name: profile.name || 'Committee Member',
       email: profile.email || user.email || '',
-      role: profile.user_type,
+      role: normalizedRole === 'super_admin' ? 'SuperAdmin' : 'Admin',
     };
   } catch {
     return null;

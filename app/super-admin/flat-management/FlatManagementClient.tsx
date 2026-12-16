@@ -1,18 +1,11 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, Download, Loader2, Printer, Save, Search } from 'lucide-react';
+import { AlertCircle, Download, Printer, Search } from 'lucide-react';
 import { PageHeader } from '@/components/super-admin/PageHeader';
 import { StatusBadge } from '@/components/super-admin/StatusBadge';
 import { Flat, OccupancyStatus } from '@/lib/super-admin/types';
 import { formatINR } from '@/lib/super-admin/money';
-
-interface Resident {
-  id: string;
-  name: string;
-  email: string;
-  roomId: string | null;
-}
 
 interface PaymentRow {
   month: number;
@@ -49,14 +42,10 @@ function escapeHtml(value: string): string {
 
 export function FlatManagementClient() {
   const [rooms, setRooms] = useState<RoomRow[]>([]);
-  const [residents, setResidents] = useState<Resident[]>([]);
   const [year, setYear] = useState(new Date().getFullYear());
   const [search, setSearch] = useState('');
   const [wingFilter, setWingFilter] = useState('ALL');
   const [loading, setLoading] = useState(true);
-  const [busyRoom, setBusyRoom] = useState<string | null>(null);
-  const [assignmentSelection, setAssignmentSelection] = useState<Record<string, string>>({});
-  const [occupancySelection, setOccupancySelection] = useState<Record<string, 'Owner' | 'Rent'>>({});
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
 
@@ -64,7 +53,7 @@ export function FlatManagementClient() {
     const response = await fetch(`/api/super-admin/flats?year=${targetYear}`, { cache: 'no-store' });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Could not load rooms.');
-    return data as { flats: RoomRow[]; residents: Resident[] };
+    return data as { flats: RoomRow[] };
   }
 
   async function loadData(nextYear = year) {
@@ -73,7 +62,6 @@ export function FlatManagementClient() {
     try {
       const data = await fetchData(nextYear);
       setRooms(data.flats || []);
-      setResidents(data.residents || []);
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : 'Network error while loading rooms.');
     } finally {
@@ -87,7 +75,6 @@ export function FlatManagementClient() {
       .then((data) => {
         if (active) {
           setRooms(data.flats || []);
-          setResidents(data.residents || []);
         }
       })
       .catch((loadError: unknown) => {
@@ -108,42 +95,10 @@ export function FlatManagementClient() {
     return text.includes(search.toLowerCase()) && (wingFilter === 'ALL' || room.wingId === wingFilter);
   }), [rooms, search, wingFilter]);
 
-  async function saveAssignment(room: RoomRow) {
-    const userId = assignmentSelection[room.id];
-    if (!userId) {
-      setError('Choose a resident before saving an allotment.');
-      return;
-    }
-    setBusyRoom(room.id);
-    setError('');
-    setToast('');
-    try {
-      const response = await fetch('/api/super-admin/flats', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          entity: 'assign',
-          roomId: room.id,
-          userId,
-          occupancyType: occupancySelection[room.id] || 'Owner',
-        }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Could not allot resident.');
-      setToast(`Resident allotted to ${room.flatNumber}.`);
-      setAssignmentSelection((current) => ({ ...current, [room.id]: '' }));
-      await loadData();
-    } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : 'Network error while allotting resident.');
-    } finally {
-      setBusyRoom(null);
-    }
-  }
-
   function exportCsv() {
     const currentYear = new Date().getFullYear();
     const monthsDue = year < currentYear ? 12 : year > currentYear ? 0 : new Date().getMonth() + 1;
-    const headers = ['Wing', 'Room', 'Member(s)', 'BHK', 'Occupancy', 'Monthly Fee (INR)', 'Paid Months', 'Paid Total (INR)', 'Outstanding (INR)', ...MONTHS];
+    const headers = ['Wing', 'Room', 'Member(s)', 'BHK', 'Occupancy', '2W', '4W', 'Monthly Fee (INR)', 'Paid Months', 'Paid Total (INR)', 'Outstanding (INR)', ...MONTHS];
     const rows = filteredRooms.map((room) => {
       const paidMonths = room.yearlyPayments?.filter(Boolean).length || 0;
       const monthlyFee = Number(room.monthlyMaintenancePaise || 0);
@@ -163,6 +118,8 @@ export function FlatManagementClient() {
         [room.ownerName, room.tenantName].filter(Boolean).join(', ') || 'Vacant',
         room.bhkCategory,
         room.occupancyStatus,
+        room.twoWheelerParking,
+        room.fourWheelerParking,
         (monthlyFee / 100).toFixed(2),
         paidMonths,
         (paidTotal / 100).toFixed(2),
@@ -187,8 +144,8 @@ export function FlatManagementClient() {
       setError('Allow pop-ups to print this report.');
       return;
     }
-    const headings = ['Room', 'Member(s)', 'BHK', 'Monthly Fee', ...MONTHS];
-    const rows = filteredRooms.map((room) => `<tr><td>${escapeHtml(room.flatNumber)}</td><td>${escapeHtml([room.ownerName, room.tenantName].filter(Boolean).join(', ') || 'Vacant')}</td><td>${escapeHtml(room.bhkCategory)}</td><td>${escapeHtml(formatINR(Number(room.monthlyMaintenancePaise || 0)))}</td>${MONTHS.map((_, index) => `<td>${room.yearlyPayments?.[index] ? 'Paid' : 'Unpaid'}</td>`).join('')}</tr>`).join('');
+    const headings = ['Room', 'Member(s)', 'BHK', '2W', '4W', 'Monthly Fee', ...MONTHS];
+    const rows = filteredRooms.map((room) => `<tr><td>${escapeHtml(room.flatNumber)}</td><td>${escapeHtml([room.ownerName, room.tenantName].filter(Boolean).join(', ') || 'Vacant')}</td><td>${escapeHtml(room.bhkCategory)}</td><td>${room.twoWheelerParking}</td><td>${room.fourWheelerParking}</td><td>${escapeHtml(formatINR(Number(room.monthlyMaintenancePaise || 0)))}</td>${MONTHS.map((_, index) => `<td>${room.yearlyPayments?.[index] ? 'Paid' : 'Unpaid'}</td>`).join('')}</tr>`).join('');
     printWindow.document.write(`<html><head><title>Maintenance report ${year}</title><style>body{font-family:Arial,sans-serif;padding:20px}table{border-collapse:collapse;width:100%;font-size:11px}th,td{border:1px solid #cbd5e1;padding:5px;text-align:left}th{background:#f1f5f9}</style></head><body><h2>Room & Maintenance Report — ${year}</h2><table><thead><tr>${headings.map((heading) => `<th>${escapeHtml(heading)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></body></html>`);
     printWindow.document.close();
     printWindow.focus();
@@ -201,7 +158,7 @@ export function FlatManagementClient() {
     <div className="space-y-6">
       <PageHeader
         title="Room Allotment & Exports"
-        description="Allot active residents to rooms and export current-year maintenance status."
+        description="View room occupancy, parking capacity, and export maintenance status."
         actions={
           <div className="flex items-center gap-2">
             <label htmlFor="allotment-year" className="text-xs font-medium text-slate-600">Year</label>
@@ -236,40 +193,20 @@ export function FlatManagementClient() {
         ) : (
           <table className="w-full min-w-[1000px] text-left text-sm">
             <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
-              <tr><th className="px-4 py-3">Room</th><th className="px-4 py-3">Member(s)</th><th className="px-4 py-3">Type</th><th className="px-4 py-3">Monthly Fee</th><th className="px-4 py-3">Allot Resident</th><th className="px-4 py-3">Occupancy</th><th className="px-4 py-3 text-right">Action</th></tr>
+              <tr><th className="px-4 py-3">Room</th><th className="px-4 py-3">Member(s)</th><th className="px-4 py-3">Type</th><th className="px-4 py-3">2W</th><th className="px-4 py-3">4W</th><th className="px-4 py-3">Monthly Fee</th><th className="px-4 py-3">Occupancy</th></tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filteredRooms.map((room) => {
-                const availableResidents = residents;
-                return (
+              {filteredRooms.map((room) => (
                   <tr key={room.id}>
                     <td className="px-4 py-3 font-semibold text-slate-900">{room.flatNumber}</td>
                     <td className="px-4 py-3 text-slate-700">{[room.ownerName, room.tenantName].filter(Boolean).join(', ') || 'Vacant'}</td>
                     <td className="px-4 py-3 text-slate-600">{room.bhkCategory}</td>
+                    <td className="px-4 py-3 font-medium text-slate-800">{room.twoWheelerParking}</td>
+                    <td className="px-4 py-3 font-medium text-slate-800">{room.fourWheelerParking}</td>
                     <td className="px-4 py-3 font-medium text-slate-800">{formatINR(Number(room.monthlyMaintenancePaise || 0))}</td>
-                    <td className="px-4 py-3">
-                      <div className="flex gap-2">
-                        <select value={assignmentSelection[room.id] || ''} onChange={(event) => setAssignmentSelection((current) => ({ ...current, [room.id]: event.target.value }))} className="min-w-[180px] rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-900">
-                          <option value="">Choose resident</option>
-                          {availableResidents.map((resident) => {
-                            const currentRoom = rooms.find((item) => item.id === resident.roomId);
-                            return <option key={resident.id} value={resident.id}>{resident.name || resident.email}{currentRoom ? ` · currently ${currentRoom.flatNumber}` : ''}</option>;
-                          })}
-                        </select>
-                        <select value={occupancySelection[room.id] || 'Owner'} onChange={(event) => setOccupancySelection((current) => ({ ...current, [room.id]: event.target.value as 'Owner' | 'Rent' }))} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-900">
-                          <option value="Owner">Owner</option><option value="Rent">Tenant</option>
-                        </select>
-                      </div>
-                    </td>
                     <td className="px-4 py-3"><StatusBadge status={room.occupancyStatus as OccupancyStatus} /></td>
-                    <td className="px-4 py-3 text-right">
-                      <button type="button" onClick={() => saveAssignment(room)} disabled={busyRoom === room.id || !assignmentSelection[room.id]} className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">
-                        {busyRoom === room.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />} Allot
-                      </button>
-                    </td>
                   </tr>
-                );
-              })}
+              ))}
             </tbody>
           </table>
         )}

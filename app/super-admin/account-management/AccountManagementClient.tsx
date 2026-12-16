@@ -1,17 +1,29 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { UserPlus, Search, Power, KeyRound, CheckCircle2 } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { UserPlus, Search, Power, KeyRound, CheckCircle2, Check, X, Loader2, AlertCircle } from 'lucide-react';
 import { PageHeader } from '@/components/super-admin/PageHeader';
 import { StatusBadge } from '@/components/super-admin/StatusBadge';
 import { AdminAccount, ResidentAccount, RelationshipType } from '@/lib/super-admin/types';
 
 export function AccountManagementClient() {
-  const [tab, setTab] = useState<'admins' | 'residents'>('admins');
+  const [tab, setTab] = useState<'admins' | 'residents' | 'requests'>('admins');
   const [admins, setAdmins] = useState<AdminAccount[]>([]);
   const [residents, setResidents] = useState<ResidentAccount[]>([]);
+  const [approvals, setApprovals] = useState<Array<{
+    id: string;
+    name: string;
+    email: string;
+    phone: string;
+    roomLabel: string;
+    occupancyType: string;
+    requestedAt: string;
+  }>>([]);
+  const [decidingApproval, setDecidingApproval] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [toast, setToast] = useState('');
+  const [error, setError] = useState('');
+  const [savingAccount, setSavingAccount] = useState(false);
 
   // Admin form
   const [adminName, setAdminName] = useState('');
@@ -27,75 +39,136 @@ export function AccountManagementClient() {
   const [resWing, setResWing] = useState('A');
   const [relationship, setRelationship] = useState<RelationshipType>('OWNER');
 
-  async function loadAccounts() {
+  const loadAccounts = useCallback(async () => {
     const res = await fetch('/api/super-admin/accounts');
     const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Could not load accounts.');
     setAdmins(data.admins || []);
     setResidents(data.residents || []);
-  }
+  }, []);
+
+  const loadApprovals = useCallback(async () => {
+    const res = await fetch('/api/super-admin/resident-approvals', { cache: 'no-store' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Could not load resident requests.');
+    setApprovals(data.approvals || []);
+  }, []);
 
   useEffect(() => {
-    loadAccounts();
-  }, []);
+    Promise.all([loadAccounts(), loadApprovals()]).catch((loadError: unknown) => {
+      setError(loadError instanceof Error ? loadError.message : 'Could not load account data.');
+    });
+  }, [loadAccounts, loadApprovals]);
+
+  async function decideApproval(
+    approval: { id: string; name: string; email: string; roomLabel: string },
+    action: 'approve' | 'reject'
+  ) {
+    if (decidingApproval) return;
+    setDecidingApproval(approval.id);
+    setError('');
+    try {
+      const res = await fetch('/api/super-admin/resident-approvals', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: approval.id, action }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not process the resident request.');
+      setToast(
+        action === 'approve'
+          ? `${approval.name || approval.email} approved for room ${approval.roomLabel}.`
+          : `${approval.name || approval.email}'s room request was rejected.`
+      );
+      await loadApprovals();
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : 'Could not process the resident request.');
+    } finally {
+      setDecidingApproval(null);
+    }
+  }
 
   async function handleCreateAdmin(e: React.FormEvent) {
     e.preventDefault();
-    const res = await fetch('/api/super-admin/accounts', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        type: 'admin',
-        name: adminName,
-        email: adminEmail,
-        phone: adminPhone,
-        designation,
-        permissions: ['BILLING_MANAGE', 'PAYMENTS_VERIFY', 'REPORTS_VIEW'],
-      }),
-    });
-    if (res.ok) {
+    setSavingAccount(true);
+    setError('');
+    setToast('');
+    try {
+      const res = await fetch('/api/super-admin/accounts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: 'admin',
+          name: adminName,
+          email: adminEmail,
+          phone: adminPhone,
+          designation,
+          permissions: ['BILLING_MANAGE', 'PAYMENTS_VERIFY', 'REPORTS_VIEW'],
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not create admin account.');
       setAdminName('');
       setAdminEmail('');
       setAdminPhone('');
-      setToast('Admin account created and activation invitation logged.');
-      loadAccounts();
+      setToast('Admin account created and invitation email sent.');
+      await loadAccounts();
+    } catch (createError) {
+      setError(createError instanceof Error ? createError.message : 'Could not create admin account.');
+    } finally {
+      setSavingAccount(false);
     }
   }
 
   async function handleCreateResident(e: React.FormEvent) {
     e.preventDefault();
-    const res = await fetch('/api/super-admin/accounts', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        type: 'resident',
-        name: resName,
-        email: resEmail,
-        phone: resPhone,
-        flatNumber: resFlat,
-        wingCode: resWing,
-        relationship,
-      }),
-    });
-    if (res.ok) {
+    setSavingAccount(true);
+    setError('');
+    setToast('');
+    try {
+      const res = await fetch('/api/super-admin/accounts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: 'resident',
+          name: resName,
+          email: resEmail,
+          phone: resPhone,
+          flatNumber: resFlat,
+          wingCode: resWing,
+          relationship,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not invite resident.');
       setResName('');
       setResEmail('');
       setResPhone('');
       setResFlat('');
-      setToast('Resident account created and activation invitation logged.');
-      loadAccounts();
+      setToast('Resident invitation sent. Their room request will appear after profile setup.');
+      await loadAccounts();
+      await loadApprovals();
+    } catch (createError) {
+      setError(createError instanceof Error ? createError.message : 'Could not invite resident.');
+    } finally {
+      setSavingAccount(false);
     }
   }
 
   async function handleAction(type: 'admin' | 'resident', id: string, action: 'toggle' | 'reset_password') {
-    const res = await fetch('/api/super-admin/accounts', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ type, id, action }),
-    });
-    const data = await res.json();
-    if (res.ok) {
+    setError('');
+    try {
+      const res = await fetch('/api/super-admin/accounts', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type, id, action }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not update account.');
       setToast(data.message || 'Account updated.');
-      loadAccounts();
+      await loadAccounts();
+    } catch (actionError) {
+      setError(actionError instanceof Error ? actionError.message : 'Could not update account.');
     }
   }
 
@@ -129,6 +202,11 @@ export function AccountManagementClient() {
           </button>
         </div>
       )}
+      {error && (
+        <div role="alert" className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          <AlertCircle className="h-4 w-4 shrink-0" /> {error}
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-2">
         <div className="flex gap-2">
@@ -149,6 +227,15 @@ export function AccountManagementClient() {
             }`}
           >
             Resident Management ({residents.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('requests')}
+            className={`px-4 py-2 text-sm font-medium rounded-lg cursor-pointer ${
+              tab === 'requests' ? 'bg-[#2563EB] text-white' : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            Resident Requests ({approvals.length})
           </button>
         </div>
 
@@ -202,9 +289,11 @@ export function AccountManagementClient() {
             />
             <button
               type="submit"
+              disabled={savingAccount}
               className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 bg-[#2563EB] text-white text-sm font-medium rounded-lg hover:bg-blue-700 cursor-pointer"
             >
-              <UserPlus className="w-4 h-4" /> Create & Send Invite
+              {savingAccount ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserPlus className="w-4 h-4" />}
+              {savingAccount ? 'Sending invite...' : 'Create & Send Invite'}
             </button>
           </form>
 
@@ -236,7 +325,7 @@ export function AccountManagementClient() {
                         className="inline-flex items-center gap-1 text-xs text-slate-600 hover:text-[#2563EB] cursor-pointer"
                       >
                         <Power className="w-3.5 h-3.5" />
-                        {a.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
+                        {a.status === 'INACTIVE' ? 'Activate' : 'Deactivate'}
                       </button>
                       <button
                         type="button"
@@ -252,7 +341,7 @@ export function AccountManagementClient() {
             </table>
           </div>
         </div>
-      ) : (
+      ) : tab === 'residents' ? (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <form onSubmit={handleCreateResident} className="bg-white rounded-xl border border-slate-200 p-5 space-y-3 h-fit">
             <h3 className="text-sm font-semibold text-slate-900">Invite Resident</h3>
@@ -284,19 +373,21 @@ export function AccountManagementClient() {
               <input
                 type="text"
                 required
-                placeholder="Flat (e.g. A-101)"
+                placeholder="Room number (e.g. 101)"
                 value={resFlat}
                 onChange={(e) => setResFlat(e.target.value)}
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg text-slate-900"
               />
-              <input
-                type="text"
+              <select
                 required
-                placeholder="Wing (A)"
                 value={resWing}
                 onChange={(e) => setResWing(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg text-slate-900"
-              />
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white text-slate-900"
+              >
+                <option value="A">Wing A</option>
+                <option value="B">Wing B</option>
+                <option value="C">Wing C</option>
+              </select>
             </div>
             <select
               value={relationship}
@@ -309,9 +400,11 @@ export function AccountManagementClient() {
             </select>
             <button
               type="submit"
+              disabled={savingAccount}
               className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 bg-[#2563EB] text-white text-sm font-medium rounded-lg hover:bg-blue-700 cursor-pointer"
             >
-              <UserPlus className="w-4 h-4" /> Create & Send Invite
+              {savingAccount ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserPlus className="w-4 h-4" />}
+              {savingAccount ? 'Sending invite...' : 'Create & Send Invite'}
             </button>
           </form>
 
@@ -347,7 +440,7 @@ export function AccountManagementClient() {
                         className="inline-flex items-center gap-1 text-xs text-slate-600 hover:text-[#2563EB] cursor-pointer"
                       >
                         <Power className="w-3.5 h-3.5" />
-                        {r.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
+                        {r.status === 'INACTIVE' ? 'Activate' : 'Deactivate'}
                       </button>
                       <button
                         type="button"
@@ -362,6 +455,77 @@ export function AccountManagementClient() {
               </tbody>
             </table>
           </div>
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+          <div className="border-b border-slate-200 px-5 py-4">
+            <h2 className="text-sm font-semibold text-slate-900">
+              Pending Resident Requests ({approvals.length})
+            </h2>
+            <p className="mt-1 text-xs text-slate-500">
+              Approve or reject room requests submitted by residents.
+            </p>
+          </div>
+          {approvals.length === 0 ? (
+            <div className="p-8 text-center text-sm text-slate-500">
+              No resident requests are waiting for approval.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[760px] text-left text-sm">
+                <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+                  <tr>
+                    <th className="px-4 py-3">Resident</th>
+                    <th className="px-4 py-3">Requested Room</th>
+                    <th className="px-4 py-3">Occupancy</th>
+                    <th className="px-4 py-3 text-right">Decision</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {approvals.map((approval) => (
+                    <tr key={approval.id}>
+                      <td className="px-4 py-3">
+                        <p className="font-medium text-slate-900">{approval.name || '—'}</p>
+                        <p className="text-xs text-slate-500">
+                          {approval.email}
+                          {approval.phone ? ` · ${approval.phone}` : ''}
+                        </p>
+                      </td>
+                      <td className="px-4 py-3 font-medium text-slate-800">{approval.roomLabel}</td>
+                      <td className="px-4 py-3 text-slate-600">
+                        {approval.occupancyType === 'Rent' ? 'Tenant' : 'Owner'}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => decideApproval(approval, 'reject')}
+                            disabled={decidingApproval === approval.id}
+                            className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
+                          >
+                            <X className="h-3.5 w-3.5" /> Reject
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => decideApproval(approval, 'approve')}
+                            disabled={decidingApproval === approval.id}
+                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+                          >
+                            {decidingApproval === approval.id ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Check className="h-3.5 w-3.5" />
+                            )}
+                            Approve & Map Room
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
     </div>

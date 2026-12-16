@@ -1,18 +1,16 @@
 -- ============================================================================
--- Anmol Ratan — Supabase schema (fresh install)
+-- Anmol Ratan — Supabase schema (single file, fresh install)
 --
--- Run this entire file once in a new Supabase project (SQL Editor).
--- Existing installations should run supabase/super-admin-migration.sql after
--- their existing schema to add the Super Admin billing tables and room fees.
+-- Run this whole file once in the Supabase SQL Editor on a new project.
+-- There is no migration file. This is the complete database definition.
 --
--- Tables:
---   public.users            resident / admin / Super Admin profiles + role
---   public.rooms            room inventory (wing A/B/C, 3-digit room, 1/2 BHK)
---   public.user_rooms       resident room choice + admin approval flag
---   public.invitations      Super Admin invitations bound to auth user id
---   public.auth_audit_logs  invitation / auth / MFA / role-change audit trail
---   public.super_admin_settings singleton society, maintenance and penalty settings
---   public.maintenance_payments monthly room payment ledger
+-- Tables kept by the application:
+--   1. public.users
+--   2. public.rooms
+--   3. public.user_rooms
+--   4. public.super_admin_settings
+--   5. public.maintenance_payments
+--   6. public.auth_audit_logs
 -- ============================================================================
 
 create extension if not exists "pgcrypto";
@@ -51,6 +49,8 @@ create table public.rooms (
     constraint rooms_room_number_check check (room_number ~ '^[0-9]{3}$'),
   bhk text not null default '2 BHK'
     constraint rooms_bhk_check check (bhk in ('1 BHK', '2 BHK')),
+  monthly_fee_paise bigint not null default 0
+    constraint rooms_monthly_fee_check check (monthly_fee_paise >= 0),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint uq_rooms_wing_room unique (wing, room_number)
@@ -60,7 +60,7 @@ create index idx_rooms_wing on public.rooms (wing);
 create index idx_rooms_bhk on public.rooms (bhk);
 
 -- ----------------------------------------------------------------------------
--- 3. USER_ROOMS — resident <-> room mapping and approval state
+-- 3. USER_ROOMS — resident to room assignment + admin approval
 -- ----------------------------------------------------------------------------
 create table public.user_rooms (
   id uuid primary key default gen_random_uuid(),
@@ -79,33 +79,54 @@ create index idx_user_rooms_room_id on public.user_rooms (room_id);
 create index idx_user_rooms_approved on public.user_rooms (approved);
 
 -- ----------------------------------------------------------------------------
--- 4. INVITATIONS — explicit Super Admin authorization
+-- 4. SUPER_ADMIN_SETTINGS — one singleton settings row
 -- ----------------------------------------------------------------------------
-create table public.invitations (
-  id uuid primary key default gen_random_uuid(),
-  email text not null,
-  user_id uuid references auth.users (id) on delete set null,
-  status text not null default 'PENDING'
-    constraint invitations_status_check
-    check (status in ('PENDING', 'ACCEPTED', 'REVOKED', 'EXPIRED')),
-  created_by uuid references auth.users (id) on delete set null,
+create table public.super_admin_settings (
+  id smallint primary key default 1
+    constraint super_admin_settings_singleton check (id = 1),
+  society jsonb not null default '{}'::jsonb,
+  maintenance_rules jsonb not null default '[]'::jsonb,
+  interest_rules jsonb not null default '[]'::jsonb,
+  late_penalty jsonb not null default '{"enabled":false,"dueDay":15,"amountPaise":0}'::jsonb,
+  updated_by uuid references public.users (id) on delete set null,
   created_at timestamptz not null default now(),
-  expires_at timestamptz not null default (now() + interval '72 hours'),
-  accepted_at timestamptz,
-  revoked_at timestamptz,
   updated_at timestamptz not null default now()
 );
 
-create index idx_invitations_email on public.invitations (lower(email));
-create index idx_invitations_user_id on public.invitations (user_id);
-create index idx_invitations_status on public.invitations (status);
-create index idx_invitations_expires_at on public.invitations (expires_at);
-create unique index uq_invitations_pending_email
-  on public.invitations (lower(email))
-  where status = 'PENDING';
+-- ----------------------------------------------------------------------------
+-- 5. MAINTENANCE_PAYMENTS — monthly room payment ledger
+-- ----------------------------------------------------------------------------
+create table public.maintenance_payments (
+  id uuid primary key default gen_random_uuid(),
+  room_id uuid not null references public.rooms (id) on delete restrict,
+  resident_user_id uuid references public.users (id) on delete set null,
+  billing_year smallint not null
+    constraint maintenance_payments_year_check check (billing_year between 2000 and 2200),
+  billing_month smallint not null
+    constraint maintenance_payments_month_check check (billing_month between 1 and 12),
+  due_date date not null,
+  maintenance_amount_paise bigint not null
+    constraint maintenance_payments_amount_check check (maintenance_amount_paise >= 0),
+  late_penalty_paise bigint not null default 0
+    constraint maintenance_payments_penalty_check check (late_penalty_paise >= 0),
+  paid_amount_paise bigint not null default 0
+    constraint maintenance_payments_paid_check check (paid_amount_paise >= 0),
+  status text not null default 'UNPAID'
+    constraint maintenance_payments_status_check check (status in ('UNPAID', 'PAID')),
+  paid_at timestamptz,
+  created_by uuid references public.users (id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint uq_maintenance_payments_period unique (room_id, billing_year, billing_month)
+);
+
+create index idx_maintenance_payments_year_status
+  on public.maintenance_payments (billing_year, status);
+create index idx_maintenance_payments_room
+  on public.maintenance_payments (room_id, billing_year, billing_month);
 
 -- ----------------------------------------------------------------------------
--- 5. AUTH_AUDIT_LOGS — invitation / auth / MFA / role-change audit trail
+-- 6. AUTH_AUDIT_LOGS — authentication and Super Admin action trail
 -- ----------------------------------------------------------------------------
 create table public.auth_audit_logs (
   id bigint generated always as identity primary key,
@@ -114,7 +135,6 @@ create table public.auth_audit_logs (
   actor_email text,
   target_user_id uuid,
   target_email text,
-  invitation_id uuid references public.invitations (id) on delete set null,
   ip text,
   user_agent text,
   metadata jsonb not null default '{}'::jsonb,
@@ -124,11 +144,10 @@ create table public.auth_audit_logs (
 create index idx_auth_audit_logs_event_type on public.auth_audit_logs (event_type);
 create index idx_auth_audit_logs_created_at on public.auth_audit_logs (created_at desc);
 create index idx_auth_audit_logs_target_user on public.auth_audit_logs (target_user_id);
-create index idx_auth_audit_logs_target_email
-  on public.auth_audit_logs (lower(target_email));
+create index idx_auth_audit_logs_target_email on public.auth_audit_logs (lower(target_email));
 
 -- ----------------------------------------------------------------------------
--- updated_at trigger function
+-- updated_at helper
 -- ----------------------------------------------------------------------------
 create function public.set_updated_at()
 returns trigger
@@ -152,8 +171,12 @@ create trigger trg_user_rooms_updated_at
   before update on public.user_rooms
   for each row execute function public.set_updated_at();
 
-create trigger trg_invitations_updated_at
-  before update on public.invitations
+create trigger trg_super_admin_settings_updated_at
+  before update on public.super_admin_settings
+  for each row execute function public.set_updated_at();
+
+create trigger trg_maintenance_payments_updated_at
+  before update on public.maintenance_payments
   for each row execute function public.set_updated_at();
 
 -- ----------------------------------------------------------------------------
@@ -179,10 +202,9 @@ revoke all on function public.is_super_admin() from public;
 grant execute on function public.is_super_admin() to authenticated, service_role;
 
 -- ----------------------------------------------------------------------------
--- Sync every new Supabase Auth user into public.users
--- Fires when a user is created by app signup, an invitation, the Auth
--- dashboard, or any admin API. Defaults to an active Resident account; Super
--- Admin provisioning then promotes the row to inactive SuperAdmin explicitly.
+-- Keep public.users in sync with every new Supabase Auth user
+-- (Auth dashboard add/invite, Google signup, admin API, provisioning CLI).
+-- Defaults to a Resident profile. Super Admin provisioning then promotes it.
 -- ----------------------------------------------------------------------------
 create function public.handle_new_auth_user()
 returns trigger
@@ -225,8 +247,26 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_auth_user();
 
+-- Backfill any Auth users that already existed when this schema was applied.
+insert into public.users (id, email, name, phone, user_type, profile_completed, active)
+select
+  u.id,
+  lower(u.email),
+  coalesce(
+    nullif(u.raw_user_meta_data->>'full_name', ''),
+    nullif(u.raw_user_meta_data->>'name', ''),
+    ''
+  ),
+  coalesce(u.phone, ''),
+  'Resident',
+  false,
+  true
+from auth.users u
+where u.email is not null
+on conflict do nothing;
+
 -- ----------------------------------------------------------------------------
--- Escalation guards
+-- Escalation guards for browser clients
 -- ----------------------------------------------------------------------------
 create function public.guard_users_role()
 returns trigger
@@ -283,12 +323,39 @@ create trigger trg_guard_user_rooms_client_write
   for each row execute function public.guard_user_rooms_client_write();
 
 -- ----------------------------------------------------------------------------
+-- Room delete helper (service role only, protects payment history)
+-- ----------------------------------------------------------------------------
+create function public.delete_room_and_assignments(p_room_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not exists (select 1 from public.rooms where id = p_room_id) then
+    raise exception 'Room not found.' using errcode = 'P0002';
+  end if;
+
+  if exists (select 1 from public.maintenance_payments where room_id = p_room_id) then
+    raise exception 'Room has payment history.' using errcode = '23503';
+  end if;
+
+  delete from public.user_rooms where room_id = p_room_id;
+  delete from public.rooms where id = p_room_id;
+end;
+$$;
+
+revoke all on function public.delete_room_and_assignments(uuid) from public, anon, authenticated;
+grant execute on function public.delete_room_and_assignments(uuid) to service_role;
+
+-- ----------------------------------------------------------------------------
 -- Row Level Security
 -- ----------------------------------------------------------------------------
 alter table public.users enable row level security;
 alter table public.rooms enable row level security;
 alter table public.user_rooms enable row level security;
-alter table public.invitations enable row level security;
+alter table public.super_admin_settings enable row level security;
+alter table public.maintenance_payments enable row level security;
 alter table public.auth_audit_logs enable row level security;
 
 grant usage on schema public to anon, authenticated;
@@ -309,7 +376,8 @@ create policy "Users update own profile"
   using (id = auth.uid())
   with check (id = auth.uid());
 
--- rooms (readable by everyone; writes only through service role)
+-- rooms are readable; fee and write access stays server-side
+revoke select on public.rooms from anon, authenticated;
 grant select (id, wing, room_number, bhk, created_at, updated_at)
   on public.rooms to anon, authenticated;
 
@@ -337,15 +405,11 @@ create policy "Users delete own room mapping"
   on public.user_rooms for delete to authenticated
   using (user_id = auth.uid());
 
--- invitations (service role writes; active Super Admins read)
-revoke all on public.invitations from anon, authenticated;
-grant select on public.invitations to authenticated;
+-- settings and payments are service-role only
+revoke all on public.super_admin_settings from anon, authenticated;
+revoke all on public.maintenance_payments from anon, authenticated;
 
-create policy "Super admins read invitations"
-  on public.invitations for select to authenticated
-  using (public.is_super_admin());
-
--- auth_audit_logs (service role writes; active Super Admins read)
+-- audit logs: service role writes; active Super Admins may read
 revoke all on public.auth_audit_logs from anon, authenticated;
 grant select on public.auth_audit_logs to authenticated;
 
@@ -357,95 +421,8 @@ create policy "Super admins read auth audit logs"
 grant select, insert, update, delete on public.users to service_role;
 grant select, insert, update, delete on public.rooms to service_role;
 grant select, insert, update, delete on public.user_rooms to service_role;
-grant select, insert, update, delete on public.invitations to service_role;
+grant select, insert, update, delete on public.super_admin_settings to service_role;
+grant select, insert, update, delete on public.maintenance_payments to service_role;
 grant select, insert, update, delete on public.auth_audit_logs to service_role;
 grant usage, select on all sequences in schema public to service_role;
 
--- Super Admin settings and monthly maintenance ledger. The matching
--- supabase/super-admin-migration.sql can also be run on an existing install.
-alter table public.rooms
-  add column if not exists monthly_fee_paise bigint not null default 0
-  check (monthly_fee_paise >= 0);
-
-revoke select on public.rooms from anon, authenticated;
-grant select (id, wing, room_number, bhk, created_at, updated_at)
-  on public.rooms to anon, authenticated;
-
-create table if not exists public.super_admin_settings (
-  id smallint primary key default 1 check (id = 1),
-  society jsonb not null default '{}'::jsonb,
-  maintenance_rules jsonb not null default '[]'::jsonb,
-  interest_rules jsonb not null default '[]'::jsonb,
-  late_penalty jsonb not null default '{"enabled":false,"dueDay":15,"amountPaise":0}'::jsonb,
-  updated_by uuid references public.users (id) on delete set null,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
-
-insert into public.super_admin_settings (id)
-values (1)
-on conflict (id) do nothing;
-
-create table if not exists public.maintenance_payments (
-  id uuid primary key default gen_random_uuid(),
-  room_id uuid not null references public.rooms (id) on delete restrict,
-  resident_user_id uuid references public.users (id) on delete set null,
-  billing_year smallint not null check (billing_year between 2000 and 2200),
-  billing_month smallint not null check (billing_month between 1 and 12),
-  due_date date not null,
-  maintenance_amount_paise bigint not null check (maintenance_amount_paise >= 0),
-  late_penalty_paise bigint not null default 0 check (late_penalty_paise >= 0),
-  paid_amount_paise bigint not null default 0 check (paid_amount_paise >= 0),
-  status text not null default 'UNPAID'
-    check (status in ('UNPAID', 'PAID')),
-  paid_at timestamptz,
-  created_by uuid references public.users (id) on delete set null,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
-  constraint uq_maintenance_payments_period unique (room_id, billing_year, billing_month)
-);
-
-create index if not exists idx_maintenance_payments_year_status
-  on public.maintenance_payments (billing_year, status);
-create index if not exists idx_maintenance_payments_room
-  on public.maintenance_payments (room_id, billing_year, billing_month);
-
-drop trigger if exists trg_super_admin_settings_updated_at on public.super_admin_settings;
-create trigger trg_super_admin_settings_updated_at
-  before update on public.super_admin_settings
-  for each row execute function public.set_updated_at();
-
-drop trigger if exists trg_maintenance_payments_updated_at on public.maintenance_payments;
-create trigger trg_maintenance_payments_updated_at
-  before update on public.maintenance_payments
-  for each row execute function public.set_updated_at();
-
-alter table public.super_admin_settings enable row level security;
-alter table public.maintenance_payments enable row level security;
-revoke all on public.super_admin_settings from anon, authenticated;
-revoke all on public.maintenance_payments from anon, authenticated;
-grant select, insert, update, delete on public.super_admin_settings to service_role;
-grant select, insert, update, delete on public.maintenance_payments to service_role;
-
-create or replace function public.delete_room_and_assignments(p_room_id uuid)
-returns void
-language plpgsql
-security definer
-set search_path = public
-as $$
-begin
-  if not exists (select 1 from public.rooms where id = p_room_id) then
-    raise exception 'Room not found.' using errcode = 'P0002';
-  end if;
-
-  if exists (select 1 from public.maintenance_payments where room_id = p_room_id) then
-    raise exception 'Room has payment history.' using errcode = '23503';
-  end if;
-
-  delete from public.user_rooms where room_id = p_room_id;
-  delete from public.rooms where id = p_room_id;
-end;
-$$;
-
-revoke all on function public.delete_room_and_assignments(uuid) from public, anon, authenticated;
-grant execute on function public.delete_room_and_assignments(uuid) to service_role;

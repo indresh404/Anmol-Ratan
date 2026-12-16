@@ -12,7 +12,7 @@ export async function GET() {
   try {
     const { data, error } = await getSupabaseAdminClient()
       .from('auth_audit_logs')
-      .select('id, event_type, actor_id, actor_email, target_user_id, target_email, invitation_id, metadata, created_at')
+      .select('id, event_type, actor_id, actor_email, target_user_id, target_email, metadata, created_at')
       .order('created_at', { ascending: false })
       .limit(500);
 
@@ -27,7 +27,7 @@ export async function GET() {
         ? metadata.reason
         : `Recorded event: ${log.event_type}`;
       const moduleName =
-        log.event_type.startsWith('INVITATION') || log.event_type.startsWith('ROLE_')
+        log.event_type.startsWith('ROLE_') || log.event_type.startsWith('ACCESS_')
           ? 'SUPER_ADMIN_ACCESS'
           : log.event_type.startsWith('ROOM') || log.event_type.startsWith('RESIDENT')
             ? 'ROOM_MANAGEMENT'
@@ -44,7 +44,7 @@ export async function GET() {
         role: 'SUPER_ADMIN',
         action: log.event_type,
         module: moduleName,
-        relatedRecordId: targetId || log.invitation_id || log.target_user_id || '',
+        relatedRecordId: targetId || log.target_user_id || '',
         reason,
         timestamp: log.created_at,
         referenceId: `AUD-${log.id}`,

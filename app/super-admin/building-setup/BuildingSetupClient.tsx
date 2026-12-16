@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, CheckCircle2, Loader2, Plus, Save } from 'lucide-react';
+import { AlertCircle, Check, CheckCircle2, Loader2, Plus, Save, X } from 'lucide-react';
 import { PageHeader } from '@/components/super-admin/PageHeader';
 import { StatusBadge } from '@/components/super-admin/StatusBadge';
 import { formatINR } from '@/lib/super-admin/money';
@@ -26,12 +26,25 @@ interface Member {
   monthlyFeePaise: number;
 }
 
+interface PendingApproval {
+  id: string;
+  userId: string;
+  name: string;
+  email: string;
+  phone: string;
+  roomLabel: string;
+  occupancyType: string;
+  requestedAt: string;
+}
+
 export function BuildingSetupClient() {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
+  const [pendingApprovals, setPendingApprovals] = useState<PendingApproval[]>([]);
   const [loading, setLoading] = useState(true);
   const [savingMember, setSavingMember] = useState(false);
   const [savingRoom, setSavingRoom] = useState<string | null>(null);
+  const [decidingApproval, setDecidingApproval] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
   const [name, setName] = useState('');
@@ -42,21 +55,33 @@ export function BuildingSetupClient() {
   const [fees, setFees] = useState<Record<string, string>>({});
 
   async function fetchData() {
-    const response = await fetch('/api/super-admin/building-setup', { cache: 'no-store' });
+    const [response, approvalsResponse] = await Promise.all([
+      fetch('/api/super-admin/building-setup', { cache: 'no-store' }),
+      fetch('/api/super-admin/resident-approvals', { cache: 'no-store' }),
+    ]);
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Could not load society members.');
-    return data as { rooms: Room[]; members: Member[] };
+    const approvalsData = approvalsResponse.ok ? await approvalsResponse.json() : { approvals: [] };
+    return {
+      rooms: data.rooms as Room[],
+      members: data.members as Member[],
+      approvals: (approvalsData.approvals || []) as PendingApproval[],
+    };
   }
 
-  const applyData = useCallback((data: { rooms: Room[]; members: Member[] }) => {
-    setRooms(data.rooms || []);
-    setMembers(data.members || []);
-    setFees(
-      Object.fromEntries(
-        (data.rooms || []).map((room) => [room.id, String(Number(room.monthly_fee_paise) / 100)])
-      )
-    );
-  }, []);
+  const applyData = useCallback(
+    (data: { rooms: Room[]; members: Member[]; approvals: PendingApproval[] }) => {
+      setRooms(data.rooms || []);
+      setMembers(data.members || []);
+      setPendingApprovals(data.approvals || []);
+      setFees(
+        Object.fromEntries(
+          (data.rooms || []).map((room) => [room.id, String(Number(room.monthly_fee_paise) / 100)])
+        )
+      );
+    },
+    []
+  );
 
   async function loadData() {
     setLoading(true);
@@ -111,6 +136,34 @@ export function BuildingSetupClient() {
       setError(saveError instanceof Error ? saveError.message : 'Network error while adding member.');
     } finally {
       setSavingMember(false);
+    }
+  }
+
+  async function decideApproval(approval: PendingApproval, action: 'approve' | 'reject') {
+    if (decidingApproval) return;
+    setDecidingApproval(approval.id);
+    setError('');
+    setToast('');
+    try {
+      const response = await fetch('/api/super-admin/resident-approvals', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: approval.id, action }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Could not process this request.');
+      setToast(
+        action === 'approve'
+          ? `${approval.name || approval.email} approved for room ${approval.roomLabel}.`
+          : `${approval.name || approval.email}'s room request was rejected.`
+      );
+      await loadData();
+    } catch (saveError) {
+      setError(
+        saveError instanceof Error ? saveError.message : 'Network error while processing approval.'
+      );
+    } finally {
+      setDecidingApproval(null);
     }
   }
 
@@ -215,6 +268,83 @@ export function BuildingSetupClient() {
           )}
         </section>
       </div>
+
+      <section className="overflow-hidden rounded-xl border border-amber-200 bg-white">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-100 bg-amber-50 px-5 py-4">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900">
+              Pending Resident Approvals ({pendingApprovals.length})
+            </h2>
+            <p className="mt-1 text-xs text-slate-600">
+              Approving maps only the room requested here to that resident. Until then the room
+              stays unassigned.
+            </p>
+          </div>
+        </div>
+
+        {loading ? (
+          <div className="p-8 text-center text-sm text-slate-500">Loading approval requests...</div>
+        ) : pendingApprovals.length === 0 ? (
+          <div className="p-8 text-center text-sm text-slate-500">
+            No resident registrations are waiting for approval.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[760px] text-left text-sm">
+              <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+                <tr>
+                  <th className="px-4 py-3">Resident</th>
+                  <th className="px-4 py-3">Requested Room</th>
+                  <th className="px-4 py-3">Occupancy</th>
+                  <th className="px-4 py-3 text-right">Decision</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {pendingApprovals.map((approval) => (
+                  <tr key={approval.id}>
+                    <td className="px-4 py-3">
+                      <p className="font-medium text-slate-900">{approval.name || '—'}</p>
+                      <p className="text-xs text-slate-500">
+                        {approval.email}
+                        {approval.phone ? ` · ${approval.phone}` : ''}
+                      </p>
+                    </td>
+                    <td className="px-4 py-3 font-medium text-slate-800">{approval.roomLabel}</td>
+                    <td className="px-4 py-3 text-slate-600">
+                      {approval.occupancyType === 'Rent' ? 'Tenant' : 'Owner'}
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => decideApproval(approval, 'reject')}
+                          disabled={decidingApproval === approval.id}
+                          className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
+                        >
+                          <X className="h-3.5 w-3.5" /> Reject
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => decideApproval(approval, 'approve')}
+                          disabled={decidingApproval === approval.id}
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+                        >
+                          {decidingApproval === approval.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Check className="h-3.5 w-3.5" />
+                          )}
+                          Approve &amp; Map Room
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
 
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div className="border-b border-slate-200 px-5 py-4">

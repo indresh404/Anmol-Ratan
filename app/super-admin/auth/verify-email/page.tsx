@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { isPendingSuperAdminEmail } from '@/lib/super-admin/email-otp';
+import { isPendingSuperAdminEmail } from '@/lib/super-admin/accounts';
 import { VerifyEmailClient } from './VerifyEmailClient';
 
 export const instant = false;
@@ -16,8 +16,6 @@ export default async function SuperAdminVerifyEmailPage({
     redirect('/super-admin/login');
   }
 
-  // Only a live pending invitation bound to a matching auth user may see the
-  // OTP form. Any other email is sent back to login and never receives a code.
   let eligible = false;
   try {
     eligible = await isPendingSuperAdminEmail(email);

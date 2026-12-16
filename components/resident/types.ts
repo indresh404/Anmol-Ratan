@@ -11,7 +11,7 @@ export type DashboardSection =
 export interface ResidentProfile {
   name: string;
   phone: string;
-  wing: WingOption;
+  wing: WingOption | "";
   flatNumber: string;
   authMethod: AuthMethod;
   approved: boolean;

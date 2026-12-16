@@ -128,7 +128,7 @@ export function LoginClient({ initialNotice = '', initialError = '' }: LoginClie
 
         <p className="text-sm text-slate-600 mb-5">
           {stage === 'email'
-            ? 'Enter your email to continue. New Super Admins can only access this portal after a developer-issued invitation.'
+            ? 'Enter your email to continue. New Super Admins are provisioned by the developer, then activate with a one-time email code.'
             : 'Sign in with your email and password. You will then verify with your authenticator app.'}
         </p>
 
@@ -228,8 +228,8 @@ export function LoginClient({ initialNotice = '', initialError = '' }: LoginClie
 
         <div className="mt-6 pt-4 border-t border-slate-100 text-xs text-slate-500 space-y-1.5">
           <p>
-            Super Admin accounts are created only by invitation through the secure server-side
-            provisioning process. Public registration is disabled.
+            Super Admin accounts are provisioned only through the secure server-side
+            process. Public registration is disabled.
           </p>
           <p>
             Lost access?{' '}

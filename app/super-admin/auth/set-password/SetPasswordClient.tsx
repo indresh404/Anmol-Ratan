@@ -65,7 +65,7 @@ export function SetPasswordClient({ email }: { email: string }) {
           <div>
             <h1 className="text-lg font-semibold text-slate-900">Set Your Password</h1>
             <p className="text-xs font-medium tracking-wider text-[#2563EB] uppercase">
-              Super Admin Invitation Setup
+              Super Admin Account Setup
             </p>
           </div>
         </div>

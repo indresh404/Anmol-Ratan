@@ -13,6 +13,7 @@ import {
   LogOut,
   X,
   CheckCircle2,
+  Loader2,
 } from "lucide-react";
 import type { ResidentProfile } from "./types";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -99,15 +100,18 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
           const data = res.ok ? await res.json() : null;
           if (!active) return;
 
-          if (res.ok && data?.user?.profile_completed && data.roomMapping?.rooms) {
+          if (res.ok && data?.user?.profile_completed) {
+            const mapping = data.roomMapping?.rooms
+              ? data.roomMapping
+              : data.pendingRoomMapping;
             const profile: ResidentProfile = {
-              name: data.user.name,
+              name: data.user.name || "",
               phone: data.user.phone || "",
-              wing: data.roomMapping.rooms.wing,
-              flatNumber: data.roomMapping.rooms.room_number,
+              wing: (mapping?.rooms?.wing as ResidentProfile["wing"]) || "",
+              flatNumber: mapping?.rooms?.room_number || "",
               authMethod: "Google",
-              approved: data.roomMapping.approved === true,
-              occupancyType: data.roomMapping.occupancy_type,
+              approved: data.roomMapping?.approved === true,
+              occupancyType: mapping?.occupancy_type,
               email: data.user.email,
             };
             setResidentSession(profile);
@@ -266,10 +270,19 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
   };
 
   if (!resident) {
-    return null;
+    return (
+      <div className="min-h-[100dvh] bg-[var(--bg-primary)] flex flex-col items-center justify-center gap-3 text-[var(--text-secondary)]">
+        <Loader2 className="w-6 h-6 animate-spin text-[var(--accent-primary)]" />
+        <p className="text-sm font-medium">Loading your resident profile...</p>
+      </div>
+    );
   }
 
   const isApproved = resident.approved === true;
+  const unitLabel =
+    resident.wing && resident.flatNumber
+      ? `Wing ${resident.wing} · Flat ${resident.flatNumber}`
+      : "Room approval pending";
   const profileNavItem: NavItem = {
     href: "/resident/settings",
     label: "Profile",
@@ -379,7 +392,7 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
                 Resident Portal
               </p>
               <p className="text-[11px] text-slate-400 tabular-nums truncate mt-0.5">
-                Wing {resident.wing} · Flat {resident.flatNumber}
+                {unitLabel}
               </p>
             </div>
           </div>
@@ -409,7 +422,7 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
               {resident.name ?? `Flat ${resident.flatNumber}`}
             </p>
             <p className="text-[11px] text-slate-400 tabular-nums truncate mt-0.5">
-              Wing {resident.wing} · Unit {resident.flatNumber}
+              {unitLabel}
             </p>
           </div>
 
@@ -437,7 +450,7 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
                 Resident Portal
               </p>
               <p className="text-[11px] text-[var(--text-secondary)] tabular-nums truncate">
-                Wing {resident.wing} · Flat {resident.flatNumber}
+                {unitLabel}
               </p>
             </div>
           </div>
@@ -531,7 +544,7 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
                   Post Complain
                 </h3>
                 <p className="text-xs text-[var(--text-secondary)] mt-0.5 tabular-nums">
-                  Wing {resident.wing} · Flat {resident.flatNumber}
+                  {unitLabel}
                 </p>
               </div>
               <button

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { checkAuthRateLimit, isSuperAdminAuthConfigured } from '@/lib/super-admin/auth';
 import { createSupabaseServerAuthClient } from '@/lib/supabase/ssr';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
-import { isMissingSchemaError, verifyPendingInvitationForUser } from '@/lib/super-admin/invitations';
+import { getPendingSuperAdmin, isMissingSchemaError, normalizeEmail } from '@/lib/super-admin/accounts';
 import { checkPasswordStrength } from '@/lib/super-admin/password';
 import { getRequestMeta, recordAuthEvent } from '@/lib/super-admin/audit';
 
@@ -12,11 +12,6 @@ const schema = z.object({
   confirmPassword: z.string().optional(),
 });
 
-/**
- * Sets the initial password only for an authenticated user who just passed
- * email OTP verification for a live, pending, correctly bound invitation.
- * Passwords are sent straight to Supabase Auth and never stored by the app.
- */
 export async function POST(req: Request) {
   if (!isSuperAdminAuthConfigured()) {
     return NextResponse.json(
@@ -69,21 +64,12 @@ export async function POST(req: Request) {
       );
     }
 
-    // The verified identity must still be bound to a live PENDING invitation
-    // and an inactive SuperAdmin role in public.users.
-    const pending = await verifyPendingInvitationForUser(user.id, user.email);
-    if (!pending) {
+    const email = normalizeEmail(user.email);
+    const pending = await getPendingSuperAdmin(email);
+    if (!pending || pending.profile.id !== user.id) {
       await supabase.auth.signOut({ scope: 'local' }).catch(() => null);
-      await recordAuthEvent({
-        eventType: 'ACCESS_DENIED',
-        targetUserId: user.id,
-        targetEmail: user.email,
-        ip,
-        userAgent,
-        metadata: { flow: 'set_password', reason: 'no_pending_invitation' },
-      });
       return NextResponse.json(
-        { error: 'This invitation is no longer valid. Request a new invitation.' },
+        { error: 'This Super Admin setup is no longer valid.' },
         { status: 403 }
       );
     }
@@ -93,15 +79,6 @@ export async function POST(req: Request) {
     });
 
     if (updateError) {
-      await recordAuthEvent({
-        eventType: 'ACCESS_DENIED',
-        targetUserId: user.id,
-        targetEmail: user.email,
-        invitationId: pending.invitation.id,
-        ip,
-        userAgent,
-        metadata: { flow: 'set_password', reason: 'supabase_update_failed' },
-      });
       return NextResponse.json(
         { error: updateError.message || 'Could not set the password. Please try again.' },
         { status: 400 }
@@ -109,44 +86,13 @@ export async function POST(req: Request) {
     }
 
     const admin = getSupabaseAdminClient();
-    const now = new Date().toISOString();
-
-    const { data: accepted, error: acceptError } = await admin
-      .from('invitations')
-      .update({ status: 'ACCEPTED', accepted_at: now })
-      .eq('id', pending.invitation.id)
-      .eq('status', 'PENDING')
-      .select('id')
-      .maybeSingle();
-
-    if (acceptError || !accepted) {
-      // Invitation was revoked/expired between checks. Keep the account
-      // inactive and clear the session.
-      await supabase.auth.signOut({ scope: 'local' }).catch(() => null);
-      await recordAuthEvent({
-        eventType: 'ACCESS_DENIED',
-        targetUserId: user.id,
-        targetEmail: user.email,
-        invitationId: pending.invitation.id,
-        ip,
-        userAgent,
-        metadata: { flow: 'set_password', reason: 'invitation_no_longer_pending' },
-      });
-      return NextResponse.json(
-        { error: 'This invitation is no longer valid. Request a new invitation.' },
-        { status: 409 }
-      );
-    }
-
     const { error: activateError } = await admin
       .from('users')
       .update({ active: true, profile_completed: true })
       .eq('id', user.id)
       .eq('user_type', 'SuperAdmin');
 
-    if (activateError) {
-      throw new Error(activateError.message);
-    }
+    if (activateError) throw new Error(activateError.message);
 
     await recordAuthEvent({
       eventType: 'PASSWORD_SET',
@@ -154,30 +100,16 @@ export async function POST(req: Request) {
       actorEmail: user.email,
       targetUserId: user.id,
       targetEmail: user.email,
-      invitationId: pending.invitation.id,
       ip,
       userAgent,
-    });
-    await recordAuthEvent({
-      eventType: 'INVITATION_ACCEPTED',
-      actorId: user.id,
-      actorEmail: user.email,
-      targetUserId: user.id,
-      targetEmail: user.email,
-      invitationId: pending.invitation.id,
-      ip,
-      userAgent,
-      metadata: { role: 'SuperAdmin' },
+      metadata: { flow: 'first_time_setup' },
     });
 
-    // Initial setup and normal login are separate flows: clear the OTP
-    // session and require email + password + TOTP enrollment on the login page.
+    // Initial setup and normal login are separate. The next login asks for
+    // password + TOTP only, never another setup OTP.
     await supabase.auth.signOut({ scope: 'local' }).catch(() => null);
 
-    return NextResponse.json({
-      ok: true,
-      next: '/super-admin/login?setup=complete',
-    });
+    return NextResponse.json({ ok: true, next: '/super-admin/login?setup=complete' });
   } catch (error) {
     if (isMissingSchemaError(error)) {
       return NextResponse.json(

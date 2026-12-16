@@ -3,11 +3,6 @@ import { appendAuditLog, readDatabase, writeDatabase } from './store';
 
 export type AuthEventType =
   | 'SUPER_ADMIN_PROVISIONED'
-  | 'INVITATION_CREATED'
-  | 'INVITATION_REVOKED'
-  | 'INVITATION_SENT'
-  | 'INVITATION_EXPIRED'
-  | 'INVITATION_ACCEPTED'
   | 'EMAIL_OTP_REQUESTED'
   | 'EMAIL_OTP_VERIFIED'
   | 'EMAIL_OTP_FAILED'
@@ -34,7 +29,6 @@ export interface AuthEvent {
   actorName?: string | null;
   targetUserId?: string | null;
   targetEmail?: string | null;
-  invitationId?: string | null;
   ip?: string | null;
   userAgent?: string | null;
   metadata?: Record<string, unknown>;
@@ -64,7 +58,6 @@ export async function recordAuthEvent(event: AuthEvent): Promise<void> {
       actor_email: event.actorEmail ?? null,
       target_user_id: event.targetUserId ?? null,
       target_email: event.targetEmail ?? null,
-      invitation_id: event.invitationId ?? null,
       ip: event.ip ?? null,
       user_agent: event.userAgent ? event.userAgent.slice(0, 500) : null,
       metadata,
@@ -82,7 +75,7 @@ export async function recordAuthEvent(event: AuthEvent): Promise<void> {
       role: 'SUPER_ADMIN',
       action: event.eventType,
       module: 'AUTH',
-      relatedRecordId: event.invitationId ?? event.targetUserId ?? event.targetEmail ?? 'AUTH',
+      relatedRecordId: event.targetUserId ?? event.targetEmail ?? 'AUTH',
       previousValue: null,
       newValue: metadata,
       reason: `Authentication event: ${event.eventType}`,

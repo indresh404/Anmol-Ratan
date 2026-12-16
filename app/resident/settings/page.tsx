@@ -74,15 +74,20 @@ export default function ResidentSettingsPage() {
           const data = res.ok ? await res.json() : null;
           if (!active) return;
 
-          if (res.ok && data?.user && data.roomMapping?.rooms) {
+          if (res.ok && data?.user) {
+            const mapping = data.roomMapping?.rooms
+              ? data.roomMapping
+              : data.pendingRoomMapping;
             const profile: ResidentProfile = {
               name: data.user.name || "",
               phone: data.user.phone || "",
-              wing: data.roomMapping.rooms.wing as WingOption,
-              flatNumber: data.roomMapping.rooms.room_number,
+              wing: (mapping?.rooms?.wing ||
+                local?.wing ||
+                "") as ResidentProfile["wing"],
+              flatNumber: mapping?.rooms?.room_number || "",
               authMethod: "Google",
-              approved: data.roomMapping.approved === true,
-              occupancyType: data.roomMapping.occupancy_type as
+              approved: data.roomMapping?.approved === true,
+              occupancyType: mapping?.occupancy_type as
                 | "Owner"
                 | "Rent"
                 | undefined,
@@ -129,7 +134,7 @@ export default function ResidentSettingsPage() {
 
   async function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault();
-    if (!resident || saving) return;
+    if (saving) return;
     setError("");
     setSuccess("");
 
@@ -163,6 +168,10 @@ export default function ResidentSettingsPage() {
 
       if (!session) {
         // Legacy local-only session fallback.
+        if (!resident) {
+          setError("Please sign in again to save your profile.");
+          return;
+        }
         const legacyUpdated: ResidentProfile = {
           ...resident,
           name: editName.trim(),
@@ -197,14 +206,19 @@ export default function ResidentSettingsPage() {
         return;
       }
 
+      const mapping = data.roomMapping?.rooms
+        ? data.roomMapping
+        : data.pendingRoomMapping;
       const updated: ResidentProfile = {
         name: data.user.name,
         phone: data.user.phone || "",
-        wing: data.roomMapping.rooms.wing as WingOption,
-        flatNumber: data.roomMapping.rooms.room_number,
+        wing: (mapping?.rooms?.wing || editWing) as ResidentProfile["wing"],
+        flatNumber: mapping?.rooms?.room_number || editRoom,
         authMethod: "Google",
-        approved: data.roomMapping.approved === true,
-        occupancyType: data.roomMapping.occupancy_type as "Owner" | "Rent",
+        approved: data.roomMapping?.approved === true,
+        occupancyType: (mapping?.occupancy_type || editOccupancy) as
+          | "Owner"
+          | "Rent",
         email: data.user.email,
       };
       setResidentSession(updated);

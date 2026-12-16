@@ -1,19 +1,13 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { checkAuthRateLimit, isSuperAdminAuthConfigured } from '@/lib/super-admin/auth';
-import { isMissingSchemaError, normalizeEmail } from '@/lib/super-admin/invitations';
+import { isMissingSchemaError, normalizeEmail } from '@/lib/super-admin/accounts';
 import {
   GENERIC_OTP_MESSAGE,
-  requestEmailOtpForPendingInvitation,
+  requestEmailOtpForPendingSuperAdmin,
 } from '@/lib/super-admin/email-otp';
-import { getRequestMeta, recordAuthEvent } from '@/lib/super-admin/audit';
 
 const schema = z.object({ email: z.string().trim().email('Enter a valid email address.') });
-
-const GENERIC = {
-  ok: true,
-  message: GENERIC_OTP_MESSAGE,
-};
 
 const SCHEMA_ERROR =
   'Database schema is not initialized. Run supabase/schema.sql in the Supabase SQL editor, then try again.';
@@ -26,8 +20,6 @@ export async function POST(req: Request) {
       { status: 503 }
     );
   }
-
-  const { ip, userAgent } = getRequestMeta(req);
 
   try {
     const body = await req.json();
@@ -42,7 +34,7 @@ export async function POST(req: Request) {
     const email = normalizeEmail(parsed.data.email);
 
     if (
-      !checkAuthRateLimit(`sa-request-otp:ip:${ip || 'unknown'}`, 20, 60_000) ||
+      !checkAuthRateLimit(`sa-request-otp:ip:${req.headers.get('x-forwarded-for') || 'unknown'}`, 20, 60_000) ||
       !checkAuthRateLimit(`sa-request-otp:email:${email}`, 4, 5 * 60_000)
     ) {
       return NextResponse.json(
@@ -51,22 +43,10 @@ export async function POST(req: Request) {
       );
     }
 
-    const result = await requestEmailOtpForPendingInvitation({ email, ip, userAgent });
-
+    const result = await requestEmailOtpForPendingSuperAdmin({ email });
     if (result.status === 'not_eligible') {
-      await recordAuthEvent({
-        eventType: 'ACCESS_DENIED',
-        targetEmail: email,
-        ip,
-        userAgent,
-        metadata: { flow: 'request_otp', reason: 'email_not_authorized' },
-      });
-      return NextResponse.json(
-        { next: 'denied', error: DENIED_MESSAGE },
-        { status: 403 }
-      );
+      return NextResponse.json({ next: 'denied', error: DENIED_MESSAGE }, { status: 403 });
     }
-
     if (result.status === 'send_failed') {
       return NextResponse.json(
         { error: 'Could not send the verification code. Please try again shortly.' },
@@ -74,7 +54,7 @@ export async function POST(req: Request) {
       );
     }
 
-    return NextResponse.json(GENERIC);
+    return NextResponse.json({ ok: true, message: GENERIC_OTP_MESSAGE });
   } catch (error) {
     if (isMissingSchemaError(error)) {
       return NextResponse.json({ error: SCHEMA_ERROR }, { status: 503 });
@@ -83,9 +63,6 @@ export async function POST(req: Request) {
       '[super-admin/request-otp] error:',
       error instanceof Error ? error.message : 'unknown error'
     );
-    return NextResponse.json(
-      { error: 'Could not send the verification code. Please try again shortly.' },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: 'Could not send the verification code.' }, { status: 500 });
   }
 }

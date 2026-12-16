@@ -17,6 +17,10 @@ export default async function SuperAdminLoginPage({
     redirect('/super-admin/auth/setup-mfa');
   }
 
+  if (state?.role === 'SuperAdmin' && !state.active) {
+    redirect('/super-admin/auth/set-password');
+  }
+
   const params = await searchParams;
   const notice =
     params.setup === 'complete'
@@ -27,7 +31,7 @@ export default async function SuperAdminLoginPage({
 
   const initialError =
     params.denied === '1'
-      ? 'This email is not authorized for Super Admin access. Only invited Super Admin emails can sign in.'
+      ? 'This email is not authorized for Super Admin access. Only developer-provisioned Super Admin accounts can sign in.'
       : '';
 
   return <LoginClient initialNotice={notice} initialError={initialError} />;

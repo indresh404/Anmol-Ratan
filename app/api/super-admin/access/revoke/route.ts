@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireSuperAdminSession } from '@/lib/super-admin/auth';
-import { InvitationError, revokeSuperAdminAccess } from '@/lib/super-admin/invitations';
+import { AccountError, revokeSuperAdminAccess } from '@/lib/super-admin/accounts';
 
 const schema = z.object({
   userId: z.string().uuid('Invalid user id.'),
@@ -41,7 +41,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ ok: true, user: profile });
   } catch (error) {
-    if (error instanceof InvitationError) {
+    if (error instanceof AccountError) {
       return NextResponse.json(
         { error: error.message, code: error.code },
         { status: error.code === 'USER_NOT_FOUND' ? 404 : 409 }

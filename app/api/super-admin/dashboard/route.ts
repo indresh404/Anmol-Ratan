@@ -3,6 +3,7 @@ import { requireSuperAdminSession } from '@/lib/super-admin/auth';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import {
   calculateLateChargesPaise,
+  calculateMaintenanceAmountPaise,
   getSocietyDate,
   getSuperAdminSettings,
 } from '@/lib/super-admin/database';
@@ -27,7 +28,7 @@ export async function GET() {
       { data: payments, error: paymentsError },
       { data: auditLogs, error: auditError },
     ] = await Promise.all([
-      admin.from('rooms').select('id, wing, room_number, monthly_fee_paise'),
+      admin.from('rooms')      .select('id, wing, room_number, bhk, monthly_fee_paise'),
       admin.from('user_rooms').select('room_id, user_id, approved'),
       admin.from('users').select('id, user_type, active'),
       admin
@@ -74,7 +75,15 @@ export async function GET() {
           const dueDate =
             payment?.due_date || `${year}-${String(index + 1).padStart(2, '0')}-${String(dueDay).padStart(2, '0')}`;
           if (payment?.status === 'PAID') return null;
-          const maintenanceAmountPaise = Number(payment?.maintenance_amount_paise ?? room.monthly_fee_paise);
+          const maintenanceAmountPaise = payment?.maintenance_amount_paise != null
+            ? Number(payment.maintenance_amount_paise)
+            : calculateMaintenanceAmountPaise(settings, {
+                bhk: String(room.bhk || ''),
+                wing: String(room.wing || ''),
+                occupancy: 'Owner',
+                effectiveDate: dueDate,
+                fallbackPaise: Number(room.monthly_fee_paise),
+              });
           const lateChargesPaise = calculateLateChargesPaise(settings, maintenanceAmountPaise, dueDate, today);
           return {
             dueDate,

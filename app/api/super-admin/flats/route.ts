@@ -4,6 +4,7 @@ import { requireSuperAdminSession } from '@/lib/super-admin/auth';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import {
   calculateLateChargesPaise,
+  calculateMaintenanceAmountPaise,
   getSocietyDate,
   getSuperAdminSettings,
   recordSuperAdminAction,
@@ -118,9 +119,15 @@ export async function GET(request: Request) {
         const calculatedDueDate = `${parsedYear}-${String(month).padStart(2, '0')}-${String(dueDay).padStart(2, '0')}`;
         const dueDate = savedPayment?.due_date || calculatedDueDate;
         const paid = savedPayment?.status === 'PAID';
-        const maintenanceAmountPaise = Number(
-          savedPayment?.maintenance_amount_paise ?? room.monthly_fee_paise
-        );
+        const maintenanceAmountPaise = savedPayment?.maintenance_amount_paise != null
+          ? Number(savedPayment.maintenance_amount_paise)
+          : calculateMaintenanceAmountPaise(settings, {
+              bhk: String(room.bhk || ''),
+              wing: String(room.wing || ''),
+              occupancy: tenant ? 'Rent' : 'Owner',
+              effectiveDate: dueDate,
+              fallbackPaise: Number(room.monthly_fee_paise),
+            });
         const latePenaltyPaise = paid
           ? Number(savedPayment?.late_penalty_paise || 0)
           : calculateLateChargesPaise(settings, maintenanceAmountPaise, dueDate, today);
@@ -296,10 +303,10 @@ export async function PATCH(request: Request) {
       { data: existingPayment, error: paymentError },
       settings,
     ] = await Promise.all([
-      admin.from('rooms').select('id, monthly_fee_paise').eq('id', roomId).maybeSingle(),
+      admin.from('rooms').select('id, wing, bhk, monthly_fee_paise').eq('id', roomId).maybeSingle(),
       admin
         .from('user_rooms')
-        .select('user_id')
+        .select('user_id, occupancy_type')
         .eq('room_id', roomId)
         .eq('approved', true)
         .limit(1),
@@ -338,7 +345,14 @@ export async function PATCH(request: Request) {
     const dueDay = Math.min(28, Math.max(1, Number(penalty.dueDay) || 15));
     const dueDate = `${year}-${String(billingMonth).padStart(2, '0')}-${String(dueDay).padStart(2, '0')}`;
     const today = getSocietyDate(settings);
-    const maintenanceAmountPaise = Number(room.monthly_fee_paise);
+    const occupancy = assignments?.[0]?.occupancy_type === 'Rent' ? 'Rent' : 'Owner';
+    const maintenanceAmountPaise = calculateMaintenanceAmountPaise(settings, {
+      bhk: String(room.bhk || ''),
+      wing: String(room.wing || ''),
+      occupancy,
+      effectiveDate: dueDate,
+      fallbackPaise: Number(room.monthly_fee_paise),
+    });
     const latePenaltyPaise = calculateLateChargesPaise(
       settings,
       maintenanceAmountPaise,

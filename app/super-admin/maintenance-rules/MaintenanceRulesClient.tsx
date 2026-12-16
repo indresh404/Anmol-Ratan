@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Plus, Power, Calculator, Info } from 'lucide-react';
+import { AlertCircle, Plus, Power, Calculator, Info } from 'lucide-react';
 import { PageHeader } from '@/components/super-admin/PageHeader';
 import { StatusBadge } from '@/components/super-admin/StatusBadge';
 import { ChargeType, MaintenanceRule } from '@/lib/super-admin/types';
@@ -11,13 +11,15 @@ import { InterestSettingsClient } from '../interest-settings/InterestSettingsCli
 export function MaintenanceRulesClient() {
   const [section, setSection] = useState<'rules' | 'penalty'>('rules');
   const [rules, setRules] = useState<MaintenanceRule[]>([]);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
   const [ruleName, setRuleName] = useState('');
   const [chargeType, setChargeType] = useState<ChargeType>('FIXED');
   const [applicableBhk, setApplicableBhk] = useState('ALL');
   const [occupancyCategory, setOccupancyCategory] = useState<'ALL' | 'OWNER' | 'NON_OWNER'>('ALL');
-  const [amountRupees, setAmountRupees] = useState(500);
+  const [amountRupees, setAmountRupees] = useState(0);
   const [frequency, setFrequency] = useState<'MONTHLY' | 'QUARTERLY' | 'ONE_TIME'>('MONTHLY');
-  const [effectiveDate, setEffectiveDate] = useState('2027-01-01');
+  const [effectiveDate, setEffectiveDate] = useState('');
   const [applicableWings, setApplicableWings] = useState('ALL');
   const [description, setDescription] = useState('');
 
@@ -28,46 +30,83 @@ export function MaintenanceRulesClient() {
   const [preview4W, setPreview4W] = useState(1);
 
   async function loadRules() {
-    const res = await fetch('/api/super-admin/maintenance-rules');
-    const data = await res.json();
-    setRules(data.rules || []);
+    setError('');
+    try {
+      const res = await fetch('/api/super-admin/maintenance-rules');
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not load maintenance rules.');
+      setRules(data.rules || []);
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : 'Network error while loading rules.');
+    }
   }
 
   useEffect(() => {
-    loadRules();
+    let active = true;
+    fetch('/api/super-admin/maintenance-rules')
+      .then(async (response) => ({ response, data: await response.json() }))
+      .then(({ response, data }) => {
+        if (!active) return;
+        if (!response.ok) {
+          setError(data.error || 'Could not load maintenance rules.');
+          return;
+        }
+        setRules(data.rules || []);
+      })
+      .catch(() => {
+        if (active) setError('Network error while loading rules.');
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
-    const res = await fetch('/api/super-admin/maintenance-rules', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        ruleName,
-        chargeType,
-        applicableBhk,
-        occupancyCategory,
-        amountRupees: Number(amountRupees),
-        frequency,
-        effectiveDate,
-        applicableWings,
-        description,
-      }),
-    });
-    if (res.ok) {
+    setError('');
+    setSaving(true);
+    try {
+      const res = await fetch('/api/super-admin/maintenance-rules', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ruleName,
+          chargeType,
+          applicableBhk,
+          occupancyCategory,
+          amountRupees: Number(amountRupees),
+          frequency,
+          effectiveDate,
+          applicableWings,
+          description,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not save maintenance rule.');
       setRuleName('');
       setDescription('');
-      loadRules();
+      await loadRules();
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Network error while saving rule.');
+    } finally {
+      setSaving(false);
     }
   }
 
   async function handleToggle(id: string) {
-    await fetch('/api/super-admin/maintenance-rules', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id }),
-    });
-    loadRules();
+    setError('');
+    try {
+      const res = await fetch('/api/super-admin/maintenance-rules', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not change rule status.');
+      await loadRules();
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Network error while updating rule.');
+    }
   }
 
   // Live calculation preview using active rules
@@ -102,6 +141,12 @@ export function MaintenanceRulesClient() {
         title="Maintenance & Penalty"
         description="Configure maintenance rules and late-payment penalty/interest settings in one place."
       />
+
+      {error && (
+        <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          <AlertCircle className="h-4 w-4 shrink-0" /> {error}
+        </div>
+      )}
 
       <div className="flex gap-2 border-b border-slate-200 pb-2">
         <button
@@ -230,9 +275,10 @@ export function MaintenanceRulesClient() {
           />
           <button
             type="submit"
-            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 bg-[#2563EB] text-white text-sm font-medium rounded-lg hover:bg-blue-700 cursor-pointer"
+            disabled={saving}
+            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 bg-[#2563EB] text-white text-sm font-medium rounded-lg hover:bg-blue-700 disabled:opacity-50 cursor-pointer"
           >
-            <Plus className="w-4 h-4" /> Add Rule
+            <Plus className="w-4 h-4" /> {saving ? 'Saving...' : 'Add Rule'}
           </button>
         </form>
 

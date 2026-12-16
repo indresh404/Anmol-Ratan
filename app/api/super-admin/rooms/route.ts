@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireSuperAdminSession } from '@/lib/super-admin/auth';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
-import { appendAuditLog, readDatabase, writeDatabase } from '@/lib/super-admin/store';
+import { recordSuperAdminAction } from '@/lib/super-admin/database';
 
 const roomSchema = z.object({
   wing: z.enum(['A', 'B', 'C'], { message: 'Wing must be A, B or C' }),
@@ -18,6 +18,7 @@ interface RoomRow {
   wing: string;
   room_number: string;
   bhk: string;
+  monthly_fee_paise: number;
 }
 
 export async function GET() {
@@ -31,7 +32,7 @@ export async function GET() {
     const admin = getSupabaseAdminClient();
     const { data, error } = await admin
       .from('rooms')
-      .select('id, wing, room_number, bhk')
+      .select('id, wing, room_number, bhk, monthly_fee_paise')
       .order('wing', { ascending: true })
       .order('room_number', { ascending: true });
 
@@ -75,7 +76,7 @@ export async function POST(req: NextRequest) {
         },
         { onConflict: 'wing,room_number' }
       )
-      .select('id, wing, room_number, bhk')
+      .select('id, wing, room_number, bhk, monthly_fee_paise')
       .single();
 
     if (error) {
@@ -83,19 +84,12 @@ export async function POST(req: NextRequest) {
     }
 
     const room = data as RoomRow;
-    const db = readDatabase();
-    appendAuditLog(db, {
-      userId: session.userId,
-      actor: session.name,
-      role: 'SUPER_ADMIN',
-      action: 'SAVE_ROOM',
-      module: 'ROOM_MANAGEMENT',
-      relatedRecordId: room.id,
-      previousValue: null,
-      newValue: { wing: room.wing, room_number: room.room_number, bhk: room.bhk },
-      reason: `Room ${room.wing}-${room.room_number} saved`,
-    });
-    writeDatabase(db);
+    await recordSuperAdminAction(
+      { userId: session.userId, email: session.email },
+      'SAVE_ROOM',
+      room.id,
+      { wing: room.wing, room_number: room.room_number, bhk: room.bhk }
+    );
 
     return NextResponse.json({ room }, { status: 201 });
   } catch (error) {
@@ -121,31 +115,32 @@ export async function DELETE(req: NextRequest) {
     }
 
     const admin = getSupabaseAdminClient();
-    const { error } = await admin.from('rooms').delete().eq('id', id);
+    const { data: room, error: roomError } = await admin
+      .from('rooms')
+      .select('id, wing, room_number')
+      .eq('id', id)
+      .maybeSingle();
 
+    if (roomError) throw new Error(roomError.message);
+    if (!room) return NextResponse.json({ error: 'Room not found.' }, { status: 404 });
+
+    const { error } = await admin.rpc('delete_room_and_assignments', { p_room_id: id });
     if (error) {
-      // 23503 = foreign key violation (a resident is mapped to this room).
-      const status = error.code === '23503' ? 409 : 400;
-      const message =
-        error.code === '23503'
-          ? 'This room is assigned to a resident and cannot be deleted.'
+      const status = error.code === '23503' ? 409 : error.code === 'P0002' ? 404 : 400;
+      const message = error.code === '23503'
+        ? 'This room has payment history and cannot be deleted. Its billing history is preserved.'
+        : error.code === 'P0002'
+          ? 'Room not found.'
           : error.message;
       return NextResponse.json({ error: message }, { status });
     }
 
-    const db = readDatabase();
-    appendAuditLog(db, {
-      userId: session.userId,
-      actor: session.name,
-      role: 'SUPER_ADMIN',
-      action: 'DELETE_ROOM',
-      module: 'ROOM_MANAGEMENT',
-      relatedRecordId: id,
-      previousValue: { id },
-      newValue: null,
-      reason: 'Room removed',
-    });
-    writeDatabase(db);
+    await recordSuperAdminAction(
+      { userId: session.userId, email: session.email },
+      'DELETE_ROOM',
+      id,
+      { wing: room.wing, room_number: room.room_number }
+    );
 
     return NextResponse.json({ ok: true });
   } catch (error) {

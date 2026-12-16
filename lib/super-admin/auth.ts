@@ -1,5 +1,6 @@
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import { createSupabaseServerAuthClient } from '@/lib/supabase/ssr';
+import { connection } from 'next/server';
 
 export type AssuranceLevel = 'aal1' | 'aal2' | null;
 
@@ -45,6 +46,7 @@ interface UserProfileRow {
  * input, localStorage or frontend state for authorization.
  */
 export async function getSuperAdminAuthState(): Promise<SuperAdminAuthState | null> {
+  await connection();
   try {
     const supabase = await createSupabaseServerAuthClient();
     const {

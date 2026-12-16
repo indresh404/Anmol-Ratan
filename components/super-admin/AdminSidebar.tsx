@@ -6,14 +6,8 @@ import {
   LayoutDashboard,
   Building2,
   Home,
-  Users,
   FileSpreadsheet,
-  Percent,
-  CreditCard,
   ShieldAlert,
-  ScrollText,
-  Settings,
-  HelpCircle,
   LogOut,
   ShieldCheck,
   X,
@@ -27,7 +21,6 @@ export const NAV_ITEMS = [
   { label: 'Room Allotment & Exports', href: '/super-admin/flat-management', icon: Home },
   { label: 'Maintenance & Late Penalty', href: '/super-admin/maintenance-rules', icon: FileSpreadsheet },
   { label: 'Yearly Payment Status', href: '/super-admin/financial-controls', icon: ShieldAlert },
-  { label: 'Security & Backups', href: '/super-admin/system-settings', icon: Settings },
 ];
 
 interface AdminSidebarProps {
@@ -94,14 +87,6 @@ export function AdminSidebar({
       </nav>
 
       <div className="p-2.5 border-t border-slate-800 space-y-1 shrink-0">
-        <Link
-          href="/super-admin/system-settings"
-          onClick={onCloseMobile}
-          className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800/80 hover:text-white transition-colors"
-        >
-          <HelpCircle className="w-4 h-4 shrink-0" />
-          {!collapsed && <span>Help & Support</span>}
-        </Link>
         <button
           type="button"
           onClick={onLogout}

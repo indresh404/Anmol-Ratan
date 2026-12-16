@@ -99,7 +99,11 @@ export function RoomsClient() {
   }
 
   async function handleDelete(room: Room) {
-    if (!window.confirm(`Delete room ${room.wing}-${room.room_number}?`)) return;
+    if (
+      !window.confirm(
+        `Delete room ${room.wing}-${room.room_number}? Any resident assignments will be removed. Rooms with payment history cannot be deleted.`
+      )
+    ) return;
     setError('');
     setToast('');
     setDeletingId(room.id);

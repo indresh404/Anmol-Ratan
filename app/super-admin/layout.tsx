@@ -10,7 +10,7 @@ async function SuperAdminAuthShell({ children }: { children: ReactNode }) {
   return (
     <SuperAdminShell
       userName={session?.name || 'Super Admin'}
-      userEmail={session?.email || 'superadmin@anmolratan.local'}
+      userEmail={session?.email || ''}
     >
       {children}
     </SuperAdminShell>

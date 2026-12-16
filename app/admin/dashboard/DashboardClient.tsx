@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   IndianRupee,
@@ -11,140 +12,118 @@ import {
   Banknote,
   ArrowRight,
   Building2,
+  AlertCircle,
 } from 'lucide-react';
 import { PageHeader } from '@/components/super-admin/PageHeader';
 import { StatCard } from '@/components/super-admin/StatCard';
 import { StatusBadge } from '@/components/super-admin/StatusBadge';
 import { formatINR } from '@/lib/super-admin/money';
-import {
-  DISCREPANCY_REQUESTS,
-  FLATS_DIRECTORY,
-  MAINTENANCE_BILLS,
-  OUTSTANDING_DUES,
-  PAYMENT_SUBMISSIONS,
-} from '@/lib/admin/mockData';
+
+interface DashboardData {
+  totalFlats: number;
+  totalCollectedPaise: number;
+  totalBilledPaise: number;
+  unpaidCount: number;
+  unpaidAmountPaise: number;
+  recentBills: Array<{
+    id: string;
+    due_date: string;
+    maintenance_amount_paise: number;
+    late_penalty_paise: number;
+    status: string;
+    rooms?: { wing?: string; room_number?: string } | Array<{ wing?: string; room_number?: string }> | null;
+    users?: { name?: string } | Array<{ name?: string }> | null;
+  }>;
+}
 
 export function DashboardClient() {
-  const pendingSubmissions = PAYMENT_SUBMISSIONS.filter((p) => p.status === 'PENDING');
-  const overdueDues = OUTSTANDING_DUES.filter((d) => d.status === 'OVERDUE');
-  const openRequests = DISCREPANCY_REQUESTS.filter(
-    (r) => r.status === 'OPEN' || r.status === 'UNDER_REVIEW'
-  );
+  const [live, setLive] = useState<DashboardData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState('');
 
-  const totalCollectedPaise = 14100000; // ₹1,41,000.00 (sample Dec 2026)
-  const totalBilledPaise = 19250000; // ₹1,92,500.00
-  const unpaidFlatsCount = 26;
-  const overdueAmountPaise = overdueDues.reduce((sum, d) => sum + d.totalPayablePaise, 0);
+  useEffect(() => {
+    let active = true;
+    fetch('/api/admin/dashboard', { credentials: 'same-origin' })
+      .then(async (r) => ({ ok: r.ok, status: r.status, data: await r.json() }))
+      .then(({ ok, status, data }) => {
+        if (!active) return;
+        if (!ok) {
+          setErrorMsg(
+            status === 401
+              ? 'Please sign in with an active Admin account at /admin/login to view live society data.'
+              : data.error || 'Failed to load dashboard data.'
+          );
+        } else {
+          setLive(data);
+        }
+      })
+      .catch(() => {
+        if (active) setErrorMsg('Failed to load dashboard data.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const totalFlatsCount = live?.totalFlats ?? 0;
+  const totalCollectedPaise = live?.totalCollectedPaise ?? 0;
+  const totalBilledPaise = live?.totalBilledPaise ?? 0;
+  const unpaidFlatsCount = live?.unpaidCount ?? 0;
+  const overdueAmountPaise = live?.unpaidAmountPaise ?? 0;
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Society Home"
-        description="See today's maintenance summary and what needs your attention (Sample Data)"
+        description="Live maintenance summary and today's committee tasks"
         actions={
           <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 text-[#2563EB] text-xs font-medium border border-blue-200">
             <Building2 className="w-3.5 h-3.5" />
-            {FLATS_DIRECTORY.length} Flats · 3 Wings
+            {loading ? 'Loading...' : `${totalFlatsCount} Flats`}
           </span>
         }
       />
 
+      {errorMsg && (
+        <div className="flex items-center gap-2 px-4 py-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          {errorMsg}
+        </div>
+      )}
+
       {/* 4 Clear Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
-          title="Money Collected (Dec)"
-          value={formatINR(totalCollectedPaise)}
+          title="Money Collected"
+          value={loading ? '—' : formatINR(totalCollectedPaise)}
           subtitle={`Out of ${formatINR(totalBilledPaise)} billed`}
           icon={IndianRupee}
           tone="emerald"
         />
         <StatCard
-          title="Residents Yet to Pay"
-          value={`${unpaidFlatsCount} flats`}
-          subtitle={`${overdueDues.length} overdue · ${formatINR(overdueAmountPaise)}`}
+          title="Unpaid Bills"
+          value={loading ? '—' : `${unpaidFlatsCount}`}
+          subtitle={`Outstanding: ${formatINR(overdueAmountPaise)}`}
           icon={AlertTriangle}
           tone="red"
         />
         <StatCard
           title="Payments to Verify"
-          value={pendingSubmissions.length}
-          subtitle="Waiting for your approval"
+          value={0}
+          subtitle="No pending submissions"
           icon={CheckCircle2}
           tone="amber"
         />
         <StatCard
           title="Open Resident Requests"
-          value={openRequests.length}
-          subtitle="Billing or payment queries"
+          value={0}
+          subtitle="No open requests"
           icon={MessageSquareWarning}
           tone="blue"
         />
-      </div>
-
-      {/* What Requires Your Attention Today */}
-      <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs space-y-4">
-        <div>
-          <h3 className="text-base font-semibold text-slate-900">What Needs Your Attention Today</h3>
-          <p className="text-xs text-slate-500">
-            Complete these everyday tasks to keep society records up to date
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <Link
-            href="/admin/payments"
-            className="p-4 rounded-xl border border-amber-200 bg-amber-50/50 hover:bg-amber-50 transition-colors flex flex-col justify-between gap-3"
-          >
-            <div>
-              <p className="text-xs font-semibold text-amber-800 uppercase">Step 1 · Verify</p>
-              <p className="text-sm font-semibold text-slate-900 mt-1">
-                {pendingSubmissions.length} Payments Waiting for Approval
-              </p>
-              <p className="text-xs text-slate-600 mt-1">
-                Check UPI, cheque, or bank references and approve or reject them.
-              </p>
-            </div>
-            <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-800">
-              Review Payments <ArrowRight className="w-3.5 h-3.5" />
-            </span>
-          </Link>
-
-          <Link
-            href="/admin/billing"
-            className="p-4 rounded-xl border border-red-200 bg-red-50/50 hover:bg-red-50 transition-colors flex flex-col justify-between gap-3"
-          >
-            <div>
-              <p className="text-xs font-semibold text-red-700 uppercase">Step 2 · Follow Up</p>
-              <p className="text-sm font-semibold text-slate-900 mt-1">
-                {overdueDues.length} Flats Have Overdue Maintenance
-              </p>
-              <p className="text-xs text-slate-600 mt-1">
-                Total overdue: {formatINR(overdueAmountPaise)}. View which flats need reminders.
-              </p>
-            </div>
-            <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-700">
-              View Unpaid Flats <ArrowRight className="w-3.5 h-3.5" />
-            </span>
-          </Link>
-
-          <Link
-            href="/admin/requests-notices"
-            className="p-4 rounded-xl border border-blue-200 bg-blue-50/50 hover:bg-blue-50 transition-colors flex flex-col justify-between gap-3"
-          >
-            <div>
-              <p className="text-xs font-semibold text-[#2563EB] uppercase">Step 3 · Respond</p>
-              <p className="text-sm font-semibold text-slate-900 mt-1">
-                {openRequests.length} Resident Requests Open
-              </p>
-              <p className="text-xs text-slate-600 mt-1">
-                Residents asked about interest or parking charges. Reply to resolve.
-              </p>
-            </div>
-            <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563EB]">
-              Check Requests <ArrowRight className="w-3.5 h-3.5" />
-            </span>
-          </Link>
-        </div>
       </div>
 
       {/* Common Tasks */}
@@ -154,8 +133,8 @@ export function DashboardClient() {
           {[
             { label: 'Send Monthly Bills', href: '/admin/billing', icon: FileText },
             { label: 'Verify a Payment', href: '/admin/payments', icon: CheckCircle2 },
+            { label: 'Registration Requests', href: '/admin/registration-requests', icon: Users },
             { label: 'Expenses & Reports', href: '/admin/expenses', icon: Banknote },
-            { label: 'Find a Flat / Resident', href: '/admin/flats-residents', icon: Users },
           ].map((action) => {
             const Icon = action.icon;
             return (
@@ -172,7 +151,7 @@ export function DashboardClient() {
         </div>
       </div>
 
-      {/* Recent Bills Snapshot */}
+      {/* Recent Bills */}
       <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs">
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-sm font-semibold text-slate-900">Recent Monthly Bills</h3>
@@ -183,34 +162,48 @@ export function DashboardClient() {
             See all bills <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase">
-                <th className="py-2.5 pr-4">Flat</th>
-                <th className="py-2.5 pr-4">Resident</th>
-                <th className="py-2.5 pr-4">Due Date</th>
-                <th className="py-2.5 pr-4 text-right">Amount</th>
-                <th className="py-2.5">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 text-sm">
-              {MAINTENANCE_BILLS.slice(0, 4).map((bill) => (
-                <tr key={bill.id} className="hover:bg-slate-50">
-                  <td className="py-3 pr-4 font-semibold text-slate-900">{bill.flatNumber}</td>
-                  <td className="py-3 pr-4 text-slate-700">{bill.residentName}</td>
-                  <td className="py-3 pr-4 text-slate-500 text-xs">{bill.dueDate}</td>
-                  <td className="py-3 pr-4 text-right font-semibold text-slate-900">
-                    {formatINR(bill.totalPayablePaise)}
-                  </td>
-                  <td className="py-3">
-                    <StatusBadge status={bill.status} />
-                  </td>
+        {loading ? (
+          <p className="text-xs text-slate-500 py-4">Loading recent bills...</p>
+        ) : !live || live.recentBills.length === 0 ? (
+          <p className="text-xs text-slate-500 py-4">No maintenance bills recorded yet.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase">
+                  <th className="py-2.5 pr-4">Flat</th>
+                  <th className="py-2.5 pr-4">Resident</th>
+                  <th className="py-2.5 pr-4">Due Date</th>
+                  <th className="py-2.5 pr-4 text-right">Amount</th>
+                  <th className="py-2.5">Status</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-sm">
+                {live.recentBills.map((bill) => {
+                  const room = Array.isArray(bill.rooms) ? bill.rooms[0] : bill.rooms;
+                  const usr = Array.isArray(bill.users) ? bill.users[0] : bill.users;
+                  return (
+                    <tr key={bill.id} className="hover:bg-slate-50">
+                      <td className="py-3 pr-4 font-semibold text-slate-900">
+                        {room ? `${room.wing}-${room.room_number}` : '—'}
+                      </td>
+                      <td className="py-3 pr-4 text-slate-700">{usr?.name || 'Unassigned'}</td>
+                      <td className="py-3 pr-4 text-slate-500 text-xs">{bill.due_date}</td>
+                      <td className="py-3 pr-4 text-right font-semibold text-slate-900">
+                        {formatINR(
+                          (bill.maintenance_amount_paise || 0) + (bill.late_penalty_paise || 0)
+                        )}
+                      </td>
+                      <td className="py-3">
+                        <StatusBadge status={bill.status} />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   );

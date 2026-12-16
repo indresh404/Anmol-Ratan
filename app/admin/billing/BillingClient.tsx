@@ -1,17 +1,124 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { FileText, Plus, Eye, Send, X, Check } from 'lucide-react';
 import { PageHeader } from '@/components/super-admin/PageHeader';
 import { StatCard } from '@/components/super-admin/StatCard';
 import { StatusBadge } from '@/components/super-admin/StatusBadge';
 import { ConfirmationDialog } from '@/components/super-admin/ConfirmationDialog';
 import { formatINR } from '@/lib/super-admin/money';
-import { MAINTENANCE_BILLS } from '@/lib/admin/mockData';
 import { BillStatus, MaintenanceBill, WingCode } from '@/lib/admin/types';
 
+const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
 export function BillingClient() {
-  const [bills, setBills] = useState<MaintenanceBill[]>(MAINTENANCE_BILLS);
+  const [bills, setBills] = useState<MaintenanceBill[]>([]);
+
+  async function loadBills() {
+    try {
+      const res = await fetch('/api/admin/billing');
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data?.bills && Array.isArray(data.bills) && data.bills.length > 0) {
+        setBills(
+          data.bills.map((b: Record<string, unknown>) => {
+            const room = Array.isArray(b.rooms) ? b.rooms[0] : (b.rooms as Record<string, unknown> | null);
+            const usr = Array.isArray(b.users) ? b.users[0] : (b.users as Record<string, unknown> | null);
+            const wing = (room?.wing as WingCode) || 'A';
+            const roomNum = String(room?.room_number || '101');
+            const mIdx = Number(b.billing_month || 1) - 1;
+            const mName = MONTH_NAMES[mIdx] || 'Month';
+            const currentPaise = Number(b.maintenance_amount_paise || 0);
+            const penaltyPaise = Number(b.late_penalty_paise || 0);
+            return {
+              id: String(b.id),
+              billNumber: `BILL-${b.billing_year}-${String(b.billing_month).padStart(2, '0')}-${wing}${roomNum}`,
+              flatId: String(b.room_id),
+              flatNumber: `${wing}-${roomNum}`,
+              wing,
+              residentName: String(usr?.name || 'Unassigned'),
+              billingMonth: `${mName} ${b.billing_year}`,
+              issueDate: String(b.due_date || ''),
+              dueDate: String(b.due_date || ''),
+              items: [{ label: 'Monthly Maintenance', amountPaise: currentPaise }],
+              currentChargePaise: currentPaise,
+              previousDuesPaise: 0,
+              interestPaise: penaltyPaise,
+              adjustmentsPaise: 0,
+              totalPayablePaise: currentPaise + penaltyPaise,
+              paidPaise: Number(b.paid_amount_paise || 0),
+              status: b.status === 'PAID' ? 'PAID' : 'ISSUED',
+            } as MaintenanceBill;
+          })
+        );
+      }
+    } catch {
+      // keep fallback
+    }
+  }
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/admin/billing')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active) return;
+        if (data?.bills && Array.isArray(data.bills) && data.bills.length > 0) {
+          setBills(
+            data.bills.map((b: Record<string, unknown>) => {
+              const room = Array.isArray(b.rooms)
+                ? b.rooms[0]
+                : (b.rooms as Record<string, unknown> | null);
+              const usr = Array.isArray(b.users)
+                ? b.users[0]
+                : (b.users as Record<string, unknown> | null);
+              const wing = (room?.wing as WingCode) || 'A';
+              const roomNum = String(room?.room_number || '101');
+              const mIdx = Number(b.billing_month || 1) - 1;
+              const mName = MONTH_NAMES[mIdx] || 'Month';
+              const currentPaise = Number(b.maintenance_amount_paise || 0);
+              const penaltyPaise = Number(b.late_penalty_paise || 0);
+              return {
+                id: String(b.id),
+                billNumber: `BILL-${b.billing_year}-${String(b.billing_month).padStart(2, '0')}-${wing}${roomNum}`,
+                flatId: String(b.room_id),
+                flatNumber: `${wing}-${roomNum}`,
+                wing,
+                residentName: String(usr?.name || 'Unassigned'),
+                billingMonth: `${mName} ${b.billing_year}`,
+                issueDate: String(b.due_date || ''),
+                dueDate: String(b.due_date || ''),
+                items: [{ label: 'Monthly Maintenance', amountPaise: currentPaise }],
+                currentChargePaise: currentPaise,
+                previousDuesPaise: 0,
+                interestPaise: penaltyPaise,
+                adjustmentsPaise: 0,
+                totalPayablePaise: currentPaise + penaltyPaise,
+                paidPaise: Number(b.paid_amount_paise || 0),
+                status: b.status === 'PAID' ? 'PAID' : 'ISSUED',
+              } as MaintenanceBill;
+            })
+          );
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
   const [wingFilter, setWingFilter] = useState<'ALL' | WingCode>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | BillStatus>('ALL');
   const [selectedBill, setSelectedBill] = useState<MaintenanceBill | null>(null);
@@ -40,13 +147,31 @@ export function BillingClient() {
     setTimeout(() => setNotice(''), 3500);
   }
 
-  function handleGeneratePreview(e: React.FormEvent) {
+  async function handleGeneratePreview(e: React.FormEvent) {
     e.preventDefault();
     if (!genMonth || !genYear || !genScope || !genDueDate) return;
+    const monthNumber = MONTH_NAMES.indexOf(genMonth) + 1;
+    const wingParam =
+      genScope === 'WING_A' ? 'A' : genScope === 'WING_B' ? 'B' : genScope === 'WING_C' ? 'C' : 'ALL';
+
+    const res = await fetch('/api/admin/billing', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        billingYear: Number(genYear),
+        billingMonth: monthNumber,
+        dueDate: genDueDate,
+        wing: wingParam,
+      }),
+    });
+    const data = await res.json();
     setShowGenerateModal(false);
-    setNotice(
-      `Previewed draft bill generation for ${genMonth} ${genYear} (${genScope.replace('_', ' ')}). No backend bills created.`
-    );
+    if (res.ok) {
+      setNotice(`Generated ${data.inserted ?? 0} bills for ${genMonth} ${genYear} in Supabase.`);
+      loadBills();
+    } else {
+      setNotice(data.error || 'Failed to generate bills.');
+    }
     setTimeout(() => setNotice(''), 4000);
   }
 
@@ -75,10 +200,28 @@ export function BillingClient() {
       )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard title="Total Bills (Dec)" value={84} subtitle="All 3 wings" icon={FileText} tone="blue" />
-        <StatCard title="Paid Bills" value={58} subtitle="69% settled" icon={FileText} tone="emerald" />
-        <StatCard title="Partially Paid / Issued" value={19} subtitle="Due 15 Dec 2026" icon={FileText} tone="amber" />
-        <StatCard title="Overdue Bills" value={7} subtitle="Interest applicable" icon={FileText} tone="red" />
+        <StatCard title="Total Bills" value={bills.length} subtitle="From Supabase" icon={FileText} tone="blue" />
+        <StatCard
+          title="Paid Bills"
+          value={bills.filter((b) => b.status === 'PAID').length}
+          subtitle="Settled"
+          icon={FileText}
+          tone="emerald"
+        />
+        <StatCard
+          title="Issued / Pending"
+          value={bills.filter((b) => b.status === 'ISSUED' || b.status === 'PARTIALLY_PAID').length}
+          subtitle="Awaiting payment"
+          icon={FileText}
+          tone="amber"
+        />
+        <StatCard
+          title="Overdue Bills"
+          value={bills.filter((b) => b.status === 'OVERDUE').length}
+          subtitle="Past due date"
+          icon={FileText}
+          tone="red"
+        />
       </div>
 
       {/* Filters */}

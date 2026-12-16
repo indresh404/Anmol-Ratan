@@ -1,13 +1,33 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Banknote, Check, Info } from 'lucide-react';
 import { PageHeader } from '@/components/super-admin/PageHeader';
-import { FLATS_DIRECTORY } from '@/lib/admin/mockData';
 import { PaymentMethod } from '@/lib/admin/types';
 
+interface FlatOption {
+  id: string;
+  flatNumber: string;
+  ownerName: string;
+}
+
 export function OfflinePaymentsClient() {
+  const [flats, setFlats] = useState<FlatOption[]>([]);
   const [flatNumber, setFlatNumber] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/admin/flats', { credentials: 'same-origin' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active || !data?.flats) return;
+        setFlats(data.flats);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState<'' | Exclude<PaymentMethod, 'UPI'>>('');
   const [paymentDate, setPaymentDate] = useState('');
@@ -93,7 +113,7 @@ export function OfflinePaymentsClient() {
                 required
               >
                 <option value="">Select flat & resident</option>
-                {FLATS_DIRECTORY.map((f) => (
+                {flats.map((f) => (
                   <option key={f.id} value={f.flatNumber}>
                     {f.flatNumber} — {f.ownerName}
                   </option>

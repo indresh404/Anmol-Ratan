@@ -4,11 +4,10 @@ import { useState } from 'react';
 import { MessageSquare, X, Check } from 'lucide-react';
 import { PageHeader } from '@/components/super-admin/PageHeader';
 import { StatusBadge } from '@/components/super-admin/StatusBadge';
-import { DISCREPANCY_REQUESTS } from '@/lib/admin/mockData';
 import { DiscrepancyRequest, DiscrepancyStatus } from '@/lib/admin/types';
 
 export function DiscrepancyRequestsClient() {
-  const [requests, setRequests] = useState<DiscrepancyRequest[]>(DISCREPANCY_REQUESTS);
+  const [requests, setRequests] = useState<DiscrepancyRequest[]>([]);
   const [selected, setSelected] = useState<DiscrepancyRequest | null>(null);
   const [responseText, setResponseText] = useState('');
   const [newStatus, setNewStatus] = useState<DiscrepancyStatus>('UNDER_REVIEW');

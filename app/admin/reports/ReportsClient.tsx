@@ -17,11 +17,7 @@ const REPORT_CATEGORIES = [
   { id: 'expense', label: 'Expense Summary' },
 ];
 
-const WING_SUMMARY = [
-  { wing: 'Wing A (28 Flats)', billed: 6400000, collected: 4950000, pending: 1450000 },
-  { wing: 'Wing B (28 Flats)', billed: 6450000, collected: 4650000, pending: 1800000 },
-  { wing: 'Wing C (28 Flats)', billed: 6400000, collected: 4500000, pending: 1900000 },
-];
+const WING_SUMMARY: Array<{ wing: string; billed: number; collected: number; pending: number }> = [];
 
 export function ReportsClient() {
   const [selectedReport, setSelectedReport] = useState('monthly');
@@ -71,23 +67,23 @@ export function ReportsClient() {
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <StatCard
-          title="Total Billed (Dec)"
-          value={formatINR(19250000)}
-          subtitle="Sample figure"
+          title="Total Billed"
+          value={formatINR(0)}
+          subtitle="From Supabase"
           icon={BarChart3}
           tone="blue"
         />
         <StatCard
-          title="Total Collected (Dec)"
-          value={formatINR(14100000)}
-          subtitle="73.2% collection rate"
+          title="Total Collected"
+          value={formatINR(0)}
+          subtitle="From Supabase"
           icon={BarChart3}
           tone="emerald"
         />
         <StatCard
-          title="Total Expenses (Dec)"
-          value={formatINR(7515000)}
-          subtitle="4 recorded entries"
+          title="Total Expenses"
+          value={formatINR(0)}
+          subtitle="No expenses table yet"
           icon={BarChart3}
           tone="amber"
         />

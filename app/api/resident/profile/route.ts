@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import { verifySupabaseAccessToken } from '@/lib/supabase/server';
 import {
   completeResidentProfile,
@@ -50,6 +51,9 @@ export async function GET(req: NextRequest) {
       },
       token
     );
+    if (dbUser.user_type !== 'Resident' || !dbUser.active) {
+      return NextResponse.json({ error: 'This account is not an active resident.' }, { status: 403 });
+    }
 
     const [roomMapping, pendingRoomMapping, wingsRooms] = await Promise.all([
       getUserRoomMapping(authUser.id, token),
@@ -74,6 +78,16 @@ export async function POST(req: NextRequest) {
     const authUser = await verifySupabaseAccessToken(token);
     if (!authUser) {
       return NextResponse.json({ error: 'Invalid or expired session' }, { status: 401 });
+    }
+
+    const { data: profile, error: profileError } = await getSupabaseAdminClient()
+      .from('users')
+      .select('user_type, active')
+      .eq('id', authUser.id)
+      .maybeSingle();
+    if (profileError) throw new Error(profileError.message);
+    if (!profile || profile.user_type !== 'Resident' || !profile.active) {
+      return NextResponse.json({ error: 'This account is not an active resident.' }, { status: 403 });
     }
 
     const body = await req.json();

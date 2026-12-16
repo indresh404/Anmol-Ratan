@@ -1,23 +1,61 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Search, Eye, X } from 'lucide-react';
 import { PageHeader } from '@/components/super-admin/PageHeader';
 import { StatusBadge } from '@/components/super-admin/StatusBadge';
 import { EmptyState } from '@/components/super-admin/EmptyState';
 import { formatINR } from '@/lib/super-admin/money';
-import { FINANCIAL_TRANSACTIONS } from '@/lib/admin/mockData';
 import { FinancialTransaction, PaymentMethod, WingCode } from '@/lib/admin/types';
 
 export function FinancialHistoryClient() {
+  const [transactions, setTransactions] = useState<FinancialTransaction[]>([]);
   const [search, setSearch] = useState('');
   const [wing, setWing] = useState<'ALL' | WingCode>('ALL');
   const [method, setMethod] = useState<'ALL' | PaymentMethod>('ALL');
   const [status, setStatus] = useState<'ALL' | FinancialTransaction['status']>('ALL');
   const [selectedTxn, setSelectedTxn] = useState<FinancialTransaction | null>(null);
 
+  useEffect(() => {
+    let active = true;
+    fetch('/api/admin/payments', { credentials: 'same-origin' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active || !data?.payments) return;
+        setTransactions(
+          data.payments.map((p: Record<string, unknown>) => {
+            const room = Array.isArray(p.rooms)
+              ? p.rooms[0]
+              : (p.rooms as Record<string, unknown> | null);
+            const usr = Array.isArray(p.users)
+              ? p.users[0]
+              : (p.users as Record<string, unknown> | null);
+            const wingCode = (room?.wing as WingCode) || 'A';
+            const roomNum = String(room?.room_number || '101');
+            return {
+              id: String(p.id),
+              flatNumber: `${wingCode}-${roomNum}`,
+              wing: wingCode,
+              residentName: String(usr?.name || 'Unassigned'),
+              billingMonth: `${p.billing_month}/${p.billing_year}`,
+              amountPaise: Number(p.paid_amount_paise || p.maintenance_amount_paise || 0),
+              method: 'BANK_TRANSFER',
+              reference: String(p.id).slice(0, 8).toUpperCase(),
+              date: String(p.paid_at || p.due_date || '').slice(0, 10),
+              status: p.status === 'PAID' ? 'APPROVED' : 'PENDING',
+              verifiedBy: p.status === 'PAID' ? 'Admin' : 'Pending',
+            } as FinancialTransaction;
+          })
+        );
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const filtered = useMemo(() => {
-    return FINANCIAL_TRANSACTIONS.filter((t) => {
+    return transactions.filter((t) => {
       if (wing !== 'ALL' && t.wing !== wing) return false;
       if (method !== 'ALL' && t.method !== method) return false;
       if (status !== 'ALL' && t.status !== status) return false;
@@ -32,7 +70,7 @@ export function FinancialHistoryClient() {
       }
       return true;
     });
-  }, [search, wing, method, status]);
+  }, [transactions, search, wing, method, status]);
 
   return (
     <div className="space-y-6">

@@ -7,11 +7,10 @@ import { StatusBadge } from '@/components/super-admin/StatusBadge';
 import { ConfirmationDialog } from '@/components/super-admin/ConfirmationDialog';
 import { EmptyState } from '@/components/super-admin/EmptyState';
 import { formatINR } from '@/lib/super-admin/money';
-import { PAYMENT_SUBMISSIONS } from '@/lib/admin/mockData';
 import { PaymentSubmission, PaymentSubmissionStatus } from '@/lib/admin/types';
 
 export function PaymentVerificationClient() {
-  const [submissions, setSubmissions] = useState<PaymentSubmission[]>(PAYMENT_SUBMISSIONS);
+  const [submissions, setSubmissions] = useState<PaymentSubmission[]>([]);
   const [statusTab, setStatusTab] = useState<'ALL' | PaymentSubmissionStatus>('PENDING');
   const [reviewItem, setReviewItem] = useState<PaymentSubmission | null>(null);
   const [approveTarget, setApproveTarget] = useState<PaymentSubmission | null>(null);

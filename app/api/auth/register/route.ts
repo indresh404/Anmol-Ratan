@@ -1,102 +1,93 @@
-import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import {
-  ACCESS_COOKIE,
-  REFRESH_COOKIE,
-  checkRateLimit,
-  createRefreshSession,
-  findUserByIdentifier,
-  getCookieOptions,
-  hashPassword,
-  readUsers,
-  signJwt,
-  writeUsers,
-  type AuthUser,
-} from '@/lib/auth';
+import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 
 const registerSchema = z.object({
   name: z.string().min(2).max(80),
   phone: z.string().min(8).max(20),
-  email: z.string().email().optional(),
-  password: z.string().min(6),
+  email: z.string().email(),
   wing: z.enum(['A', 'B', 'C']),
-  flatNumber: z.string().min(1).max(10),
-  rememberMe: z.boolean().optional().default(true),
+  flatNumber: z.string().min(3).max(10),
+  occupancyType: z.enum(['Owner', 'Rent']).optional().default('Owner'),
 });
 
 export async function POST(req: Request) {
   try {
-    const ip = req.headers.get('x-forwarded-for') || 'local';
-    if (!checkRateLimit(`register:${ip}`, 10, 60_000)) {
-      return NextResponse.json(
-        { error: 'Too many registration attempts. Please try again later.' },
-        { status: 429 }
-      );
-    }
-
     const body = await req.json();
     const parsed = registerSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
-        { error: 'Please fill in all required fields.' },
+        { error: 'Please fill in all required fields with a valid email and flat number.' },
         { status: 400 }
       );
     }
 
-    const { name, phone, email, password, wing, flatNumber, rememberMe } = parsed.data;
-    const normalizedEmail = (email || `${phone.replace(/\D/g, '')}@resident.local`).toLowerCase();
+    const { name, phone, email, wing, flatNumber, occupancyType } = parsed.data;
+    const normalizedEmail = email.trim().toLowerCase();
+    const normalizedRoom = flatNumber.trim().toUpperCase();
 
-    if (findUserByIdentifier(phone) || findUserByIdentifier(normalizedEmail)) {
+    const supabase = getSupabaseAdminClient();
+
+    // 1. Verify flat exists in public.rooms
+    const { data: room, error: roomErr } = await supabase
+      .from('rooms')
+      .select('id, wing, room_number')
+      .eq('wing', wing)
+      .eq('room_number', normalizedRoom)
+      .maybeSingle();
+
+    if (roomErr || !room) {
       return NextResponse.json(
-        { error: 'An account with this phone or email already exists.' },
+        { error: `Flat ${wing}-${normalizedRoom} was not found in the society directory.` },
+        { status: 400 }
+      );
+    }
+
+    // 2. Check for duplicate pending request for the same email and flat
+    const { data: existingPending } = await supabase
+      .from('resident_registration_requests')
+      .select('id')
+      .ilike('email', normalizedEmail)
+      .eq('room_id', room.id)
+      .eq('status', 'Pending')
+      .maybeSingle();
+
+    if (existingPending) {
+      return NextResponse.json(
+        { error: 'A pending registration request for this email and flat already exists.' },
         { status: 409 }
       );
     }
 
-    const newUser: AuthUser = {
-      id: `usr_${crypto.randomUUID()}`,
-      name: name.trim(),
-      phone: phone.trim(),
-      email: normalizedEmail,
-      role: 'RESIDENT',
-      wing,
-      flatNumber: flatNumber.trim().toUpperCase(),
-      passwordHash: hashPassword(password),
-      active: true,
-      createdAt: new Date().toISOString(),
-    };
+    // 4. Insert Pending registration request
+    const { data: created, error: insertErr } = await supabase
+      .from('resident_registration_requests')
+      .insert({
+        full_name: name.trim(),
+        email: normalizedEmail,
+        phone: phone.trim(),
+        room_id: room.id,
+        occupancy_type: occupancyType,
+        status: 'Pending',
+      })
+      .select('id, status, created_at')
+      .single();
 
-    const users = readUsers();
-    users.push(newUser);
-    writeUsers(users);
+    if (insertErr) {
+      return NextResponse.json({ error: insertErr.message }, { status: 500 });
+    }
 
-    const accessToken = signJwt(newUser);
-    const { rawToken: refreshToken, ttlSec } = createRefreshSession(
-      newUser.id,
-      rememberMe,
-      req.headers.get('user-agent') || undefined
+    return NextResponse.json({
+      ok: true,
+      requestId: created.id,
+      status: created.status,
+      message:
+        'Your registration request has been submitted successfully. Your account will become active after Admin approval.',
+    });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : 'Registration request failed.' },
+      { status: 500 }
     );
-
-    const res = NextResponse.json(
-      {
-        user: {
-          id: newUser.id,
-          name: newUser.name,
-          email: newUser.email,
-          phone: newUser.phone,
-          role: newUser.role,
-          wing: newUser.wing,
-          flatNumber: newUser.flatNumber,
-        },
-      },
-      { status: 201 }
-    );
-
-    res.cookies.set(ACCESS_COOKIE, accessToken, getCookieOptions(true, 15 * 60));
-    res.cookies.set(REFRESH_COOKIE, refreshToken, getCookieOptions(rememberMe, ttlSec));
-    return res;
-  } catch {
-    return NextResponse.json({ error: 'Registration failed.' }, { status: 500 });
   }
 }

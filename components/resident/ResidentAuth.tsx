@@ -168,6 +168,54 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
     };
   }, [onAuthSuccess]);
 
+  useEffect(() => {
+    if (!accessToken || step !== "onboarding") return;
+    let active = true;
+    let inFlight = false;
+
+    const interval = setInterval(() => {
+      if (!active || document.visibilityState !== "visible" || inFlight) return;
+      inFlight = true;
+      fetch("/api/resident/registration-status", {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        cache: "no-store",
+      })
+        .then(async (res) => ({ ok: res.ok, data: await res.json() }))
+        .then(({ ok, data }) => {
+          if (!active || !ok) return;
+          if (data?.status === "Approved") {
+            clearInterval(interval);
+            onAuthSuccess({
+              name: name || "Resident",
+              phone: phone || "",
+              wing: (wing as WingOption) || "A",
+              flatNumber: roomNumber || "101",
+              authMethod: "Google",
+              approved: true,
+              occupancyType: occupancyType || undefined,
+              email,
+            });
+          } else if (data?.status === "Rejected") {
+            clearInterval(interval);
+            setErrorMsg(
+              data.rejection_reason
+                ? `Your registration request was rejected: ${data.rejection_reason}`
+                : "Your registration request was rejected by the Admin."
+            );
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          inFlight = false;
+        });
+    }, 4000);
+
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
+  }, [accessToken, step, name, phone, wing, roomNumber, occupancyType, email, onAuthSuccess]);
+
   const availableWings = useMemo(
     () => Array.from(new Set(wingsRooms.map((r) => r.wing))).sort(),
     [wingsRooms]

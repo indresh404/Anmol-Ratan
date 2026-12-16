@@ -1,17 +1,68 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { Search, Eye, Edit3, Car, Bike, X, Check } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Search, Eye, Edit3, X, Check, AlertCircle } from 'lucide-react';
 import { PageHeader } from '@/components/super-admin/PageHeader';
 import { StatusBadge } from '@/components/super-admin/StatusBadge';
 import { Pagination } from '@/components/super-admin/Pagination';
 import { EmptyState } from '@/components/super-admin/EmptyState';
 import { formatINR } from '@/lib/super-admin/money';
-import { FLATS_DIRECTORY, FINANCIAL_TRANSACTIONS } from '@/lib/admin/mockData';
 import { FlatResidentRecord, WingCode } from '@/lib/admin/types';
 
 export function FlatsResidentsClient() {
-  const [flats, setFlats] = useState<FlatResidentRecord[]>(FLATS_DIRECTORY);
+  const [flats, setFlats] = useState<FlatResidentRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/admin/flats', { credentials: 'same-origin' })
+      .then(async (r) => ({ ok: r.ok, status: r.status, data: await r.json() }))
+      .then(({ ok, status, data }) => {
+        if (!active) return;
+        if (!ok) {
+          setErrorMsg(
+            status === 401
+              ? 'Please sign in with an active Admin account at /admin/login.'
+              : data.error || 'Failed to load flats.'
+          );
+          setFlats([]);
+        } else if (data?.flats && Array.isArray(data.flats)) {
+          setFlats(
+            data.flats.map((f: Record<string, unknown>) => ({
+              id: String(f.id),
+              wing: f.wing as WingCode,
+              floor: Number(f.floor || 1),
+              flatNumber: String(f.flatNumber),
+              bhkType: (f.bhkType as '1 BHK' | '2 BHK' | '3 BHK') || '2 BHK',
+              occupancyStatus:
+                (f.occupancyStatus as FlatResidentRecord['occupancyStatus']) || 'VACANT',
+              ownerName: String(f.ownerName || 'Unassigned'),
+              ownerPhone: String(f.ownerPhone || '—'),
+              ownerEmail: String(f.ownerEmail || '—'),
+              authorizedOccupants: [],
+              twoWheelers: 0,
+              fourWheelers: 0,
+              parkingSlots: [],
+              monthlyMaintenancePaise: 0,
+              outstandingPaise: Number(f.outstandingPaise || 0),
+              maintenanceStatus:
+                (f.maintenanceStatus as FlatResidentRecord['maintenanceStatus']) || 'PAID',
+              residentUserId: f.residentUserId ? String(f.residentUserId) : undefined,
+            }))
+          );
+        }
+      })
+      .catch(() => {
+        if (active) setErrorMsg('Failed to load flats.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   const [wing, setWing] = useState<'ALL' | WingCode>('ALL');
   const [floor, setFloor] = useState<'ALL' | number>('ALL');
   const [search, setSearch] = useState('');
@@ -49,9 +100,18 @@ export function FlatsResidentsClient() {
     setEditTenant(flat.tenantName || '');
   }
 
-  function handleSaveEdit(e: React.FormEvent) {
+  async function handleSaveEdit(e: React.FormEvent) {
     e.preventDefault();
     if (!editingFlat) return;
+    const residentUserId = (editingFlat as FlatResidentRecord & { residentUserId?: string })
+      .residentUserId;
+    if (residentUserId) {
+      await fetch('/api/admin/flats', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: residentUserId, phone: editPhone }),
+      });
+    }
     setFlats((prev) =>
       prev.map((f) =>
         f.id === editingFlat.id
@@ -63,7 +123,11 @@ export function FlatsResidentsClient() {
           : f
       )
     );
-    setSavedNotice(`Updated permitted contact info for ${editingFlat.flatNumber} (Static preview)`);
+    setSavedNotice(
+      residentUserId
+        ? `Updated contact info for ${editingFlat.flatNumber} in Supabase.`
+        : `Updated local preview for ${editingFlat.flatNumber} (no linked user account).`
+    );
     setEditingFlat(null);
     setTimeout(() => setSavedNotice(''), 3500);
   }
@@ -79,6 +143,13 @@ export function FlatsResidentsClient() {
         <div className="flex items-center gap-2 px-4 py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
           <Check className="w-4 h-4 shrink-0" />
           {savedNotice}
+        </div>
+      )}
+
+      {errorMsg && (
+        <div className="flex items-center gap-2 px-4 py-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          {errorMsg}
         </div>
       )}
 
@@ -137,7 +208,9 @@ export function FlatsResidentsClient() {
 
       {/* Directory Table */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
-        {paginated.length === 0 ? (
+        {loading ? (
+          <p className="p-6 text-sm text-slate-500">Loading flats from Supabase...</p>
+        ) : paginated.length === 0 ? (
           <EmptyState
             title="No matching flats"
             description="Adjust your wing, floor, or search filter to view flats."
@@ -171,18 +244,7 @@ export function FlatsResidentsClient() {
                         <p className="text-[11px] text-slate-500">Tenant: {flat.tenantName}</p>
                       )}
                     </td>
-                    <td className="py-3 px-4 text-xs text-slate-600">
-                      <div className="flex items-center gap-2">
-                        <span className="inline-flex items-center gap-1">
-                          <Bike className="w-3.5 h-3.5 text-slate-400" />
-                          {flat.twoWheelers}
-                        </span>
-                        <span className="inline-flex items-center gap-1">
-                          <Car className="w-3.5 h-3.5 text-slate-400" />
-                          {flat.fourWheelers}
-                        </span>
-                      </div>
-                    </td>
+                    <td className="py-3 px-4 text-xs text-slate-600">—</td>
                     <td className="py-3 px-4 text-right font-semibold text-slate-900">
                       {formatINR(flat.outstandingPaise)}
                     </td>
@@ -274,51 +336,11 @@ export function FlatsResidentsClient() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div className="p-4 rounded-lg border border-slate-200">
-                <p className="text-xs text-slate-500">Monthly Maintenance</p>
-                <p className="text-lg font-semibold text-slate-900">
-                  {formatINR(selectedFlat.monthlyMaintenancePaise)}
-                </p>
-              </div>
-              <div className="p-4 rounded-lg border border-slate-200">
-                <p className="text-xs text-slate-500">Outstanding Balance</p>
-                <p className="text-lg font-semibold text-red-600">
-                  {formatINR(selectedFlat.outstandingPaise)}
-                </p>
-              </div>
-            </div>
-
-            <div>
-              <h4 className="text-xs font-semibold text-slate-700 uppercase mb-2">
-                Recent Payment History
-              </h4>
-              <div className="border border-slate-200 rounded-lg divide-y divide-slate-100 text-xs">
-                {FINANCIAL_TRANSACTIONS.filter(
-                  (t) => t.flatNumber === selectedFlat.flatNumber
-                ).length === 0 ? (
-                  <p className="p-3 text-slate-500">No recent sample transactions recorded.</p>
-                ) : (
-                  FINANCIAL_TRANSACTIONS.filter(
-                    (t) => t.flatNumber === selectedFlat.flatNumber
-                  ).map((t) => (
-                    <div key={t.id} className="p-3 flex items-center justify-between">
-                      <div>
-                        <p className="font-medium text-slate-900">{t.billingMonth}</p>
-                        <p className="text-slate-500">
-                          {t.date} · {t.method} · {t.reference}
-                        </p>
-                      </div>
-                      <div className="text-right">
-                        <p className="font-semibold text-slate-900">
-                          {formatINR(t.amountPaise)}
-                        </p>
-                        <StatusBadge status={t.status} />
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
+            <div className="p-4 rounded-lg border border-slate-200">
+              <p className="text-xs text-slate-500">Outstanding Balance</p>
+              <p className="text-lg font-semibold text-red-600">
+                {formatINR(selectedFlat.outstandingPaise)}
+              </p>
             </div>
           </div>
         </div>

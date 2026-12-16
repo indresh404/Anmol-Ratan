@@ -4,11 +4,10 @@ import { useState } from 'react';
 import { Megaphone, Plus, X, Check } from 'lucide-react';
 import { PageHeader } from '@/components/super-admin/PageHeader';
 import { StatusBadge } from '@/components/super-admin/StatusBadge';
-import { ANNOUNCEMENTS } from '@/lib/admin/mockData';
 import { AnnouncementItem } from '@/lib/admin/types';
 
 export function AnnouncementsClient() {
-  const [items, setItems] = useState<AnnouncementItem[]>(ANNOUNCEMENTS);
+  const [items, setItems] = useState<AnnouncementItem[]>([]);
   const [showCreate, setShowCreate] = useState(false);
   const [title, setTitle] = useState('');
   const [message, setMessage] = useState('');

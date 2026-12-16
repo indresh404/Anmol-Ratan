@@ -6,7 +6,6 @@ import { PageHeader } from '@/components/super-admin/PageHeader';
 import { StatCard } from '@/components/super-admin/StatCard';
 import { StatusBadge } from '@/components/super-admin/StatusBadge';
 import { formatINR, rupeesToPaise } from '@/lib/super-admin/money';
-import { EXPENSE_RECORDS } from '@/lib/admin/mockData';
 import { ExpenseCategory, ExpenseRecord, PaymentMethod } from '@/lib/admin/types';
 
 const CATEGORIES: ExpenseCategory[] = [
@@ -22,7 +21,7 @@ const CATEGORIES: ExpenseCategory[] = [
 ];
 
 export function ExpensesClient() {
-  const [expenses, setExpenses] = useState<ExpenseRecord[]>(EXPENSE_RECORDS);
+  const [expenses, setExpenses] = useState<ExpenseRecord[]>([]);
   const [showAdd, setShowAdd] = useState(false);
   const [category, setCategory] = useState<'' | ExpenseCategory>('');
   const [vendor, setVendor] = useState('');

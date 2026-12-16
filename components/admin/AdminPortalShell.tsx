@@ -1,15 +1,32 @@
 'use client';
 
-import { ReactNode, useState } from 'react';
+import { ReactNode, useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { AdminPortalSidebar } from './AdminPortalSidebar';
 import { AdminPortalHeader } from './AdminPortalHeader';
-import { ADMIN_PROFILE } from '@/lib/admin/mockData';
 
 export function AdminPortalShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [userName, setUserName] = useState('Committee Member');
+  const [userEmail, setUserEmail] = useState('');
+
+  useEffect(() => {
+    if (pathname === '/admin/login') return;
+    let active = true;
+    fetch('/api/admin/profile', { credentials: 'same-origin', cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active || !data?.profile) return;
+        setUserName(data.profile.name || 'Committee Member');
+        setUserEmail(data.profile.email || '');
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [pathname]);
 
   if (pathname === '/admin/login') {
     return <>{children}</>;
@@ -32,8 +49,8 @@ export function AdminPortalShell({ children }: { children: ReactNode }) {
       />
       <div className="flex-1 flex flex-col min-w-0">
         <AdminPortalHeader
-          userName={ADMIN_PROFILE.name}
-          userEmail={ADMIN_PROFILE.email}
+          userName={userName}
+          userEmail={userEmail}
           onToggleSidebar={handleToggleSidebar}
         />
         <main className="flex-1 p-4 lg:p-6 max-w-[1440px] w-full mx-auto">{children}</main>

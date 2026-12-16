@@ -10,10 +10,31 @@ export default function AdminLoginPage() {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  function handleLogin(e: React.FormEvent) {
+  async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
-    router.push('/admin/dashboard');
+    setErrorMsg('');
+    setLoading(true);
+    try {
+      const res = await fetch('/api/admin/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: identifier, password }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setErrorMsg(data.error || 'Invalid email or password.');
+        return;
+      }
+      router.push('/admin/dashboard');
+      router.refresh();
+    } catch {
+      setErrorMsg('Unable to sign in. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -30,6 +51,11 @@ export default function AdminLoginPage() {
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-6 sm:p-7 space-y-5">
+          {errorMsg && (
+            <div className="px-3.5 py-2.5 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-red-700">
+              {errorMsg}
+            </div>
+          )}
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1.5">
@@ -73,9 +99,10 @@ export default function AdminLoginPage() {
 
             <button
               type="submit"
-              className="w-full py-2.5 px-4 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-sm font-semibold transition-colors flex items-center justify-center gap-2 cursor-pointer"
+              disabled={loading}
+              className="w-full py-2.5 px-4 rounded-xl bg-[#2563EB] hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-semibold transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
-              Sign In
+              {loading ? 'Signing In...' : 'Sign In'}
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>

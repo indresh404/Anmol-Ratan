@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Check, AlertCircle, Edit3, X } from 'lucide-react';
+import { Check, AlertCircle, Edit3, X, Lock, Eye, EyeOff } from 'lucide-react';
 import { PageHeader } from '@/components/super-admin/PageHeader';
 import { StatusBadge } from '@/components/super-admin/StatusBadge';
 
@@ -27,6 +27,14 @@ export function ProfileClient() {
   const [editName, setEditName] = useState('');
   const [editPhone, setEditPhone] = useState('');
   const [saving, setSaving] = useState(false);
+
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPasswords, setShowPasswords] = useState(false);
+  const [changingPw, setChangingPw] = useState(false);
+  const [pwError, setPwError] = useState('');
+  const [pwSuccess, setPwSuccess] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -89,6 +97,49 @@ export function ProfileClient() {
       setErrorMsg('Failed to update profile.');
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleChangePassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (changingPw) return;
+    setPwError('');
+    setPwSuccess('');
+
+    if (newPassword.length < 8) {
+      setPwError('New password must be at least 8 characters.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPwError('New password and confirmation do not match.');
+      return;
+    }
+    if (newPassword === currentPassword) {
+      setPwError('New password must differ from current password.');
+      return;
+    }
+
+    setChangingPw(true);
+    try {
+      const res = await fetch('/api/admin/profile/password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ currentPassword, newPassword, confirmPassword }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setPwError(data.error || 'Failed to update password.');
+      } else {
+        setPwSuccess('Password updated successfully.');
+        setCurrentPassword('');
+        setNewPassword('');
+        setConfirmPassword('');
+      }
+    } catch {
+      setPwError('Failed to update password.');
+    } finally {
+      setChangingPw(false);
     }
   }
 
@@ -191,6 +242,87 @@ export function ProfileClient() {
                 </p>
               </div>
             </div>
+          </div>
+
+          {/* Change Password */}
+          <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 p-6 shadow-xs space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <Lock className="w-4 h-4 text-[#2563EB]" />
+                <h3 className="text-sm font-semibold text-slate-900">Change Password</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPasswords((v) => !v)}
+                className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-800 cursor-pointer"
+              >
+                {showPasswords ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                {showPasswords ? 'Hide' : 'Show'}
+              </button>
+            </div>
+
+            {pwSuccess && (
+              <div className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
+                <Check className="w-4 h-4 shrink-0" />
+                {pwSuccess}
+              </div>
+            )}
+            {pwError && (
+              <div className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                {pwError}
+              </div>
+            )}
+
+            <form onSubmit={handleChangePassword} className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Current Password
+                </label>
+                <input
+                  type={showPasswords ? 'text' : 'password'}
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  New Password
+                </label>
+                <input
+                  type={showPasswords ? 'text' : 'password'}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  minLength={8}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Confirm New Password
+                </label>
+                <input
+                  type={showPasswords ? 'text' : 'password'}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  minLength={8}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                  required
+                />
+              </div>
+              <div className="sm:col-span-3 flex justify-end">
+                <button
+                  type="submit"
+                  disabled={changingPw}
+                  className="px-4 py-2 rounded-lg bg-[#2563EB] text-white text-xs font-medium hover:bg-blue-700 disabled:opacity-50 cursor-pointer"
+                >
+                  {changingPw ? 'Updating Password...' : 'Update Password'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       ) : null}

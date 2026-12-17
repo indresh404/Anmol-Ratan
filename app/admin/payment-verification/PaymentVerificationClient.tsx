@@ -1,16 +1,56 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Eye, CheckCircle2, XCircle, FileCheck, X, Check } from 'lucide-react';
 import { PageHeader } from '@/components/super-admin/PageHeader';
 import { StatusBadge } from '@/components/super-admin/StatusBadge';
 import { ConfirmationDialog } from '@/components/super-admin/ConfirmationDialog';
 import { EmptyState } from '@/components/super-admin/EmptyState';
 import { formatINR } from '@/lib/super-admin/money';
-import { PaymentSubmission, PaymentSubmissionStatus } from '@/lib/admin/types';
+import { PaymentMethod, PaymentSubmission, PaymentSubmissionStatus, WingCode } from '@/lib/admin/types';
 
 export function PaymentVerificationClient() {
   const [submissions, setSubmissions] = useState<PaymentSubmission[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/admin/payments', { credentials: 'same-origin', cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active || !data?.payments) return;
+        setSubmissions(
+          data.payments.map((p: Record<string, unknown>) => ({
+            id: String(p.payment_id),
+            submissionRef: `PAY-${p.payment_id}`,
+            flatId: String(p.bill_id || ''),
+            flatNumber: `${p.wing}-${p.room_no}`,
+            wing: (p.wing as WingCode) || 'A',
+            residentName: String(p.resident_name || 'Resident'),
+            residentId: String(p.resident_id || ''),
+            billingMonth: p.billing_month ? `${p.billing_month}/${p.billing_year}` : '—',
+            billNumber: `BILL-${p.bill_id || ''}`,
+            amountPaise: Number(p.amount_paise || 0),
+            method: (String(p.payment_method || 'UPI').toUpperCase() as PaymentMethod) || 'UPI',
+            paymentDate: String(p.payment_date || '').slice(0, 10),
+            submittedAt: String(p.submitted_at || '').slice(0, 10),
+            transactionRef: String(p.transaction_id || '—'),
+            hasProof: Boolean(p.payment_proof),
+            status: (p.status as PaymentSubmissionStatus) || 'PENDING',
+            verifiedBy: p.verified_by_name ? String(p.verified_by_name) : undefined,
+            verifiedAt: p.verified_at ? String(p.verified_at).slice(0, 10) : undefined,
+            rejectionReason: p.rejection_reason ? String(p.rejection_reason) : undefined,
+          }))
+        );
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   const [statusTab, setStatusTab] = useState<'ALL' | PaymentSubmissionStatus>('PENDING');
   const [reviewItem, setReviewItem] = useState<PaymentSubmission | null>(null);
   const [approveTarget, setApproveTarget] = useState<PaymentSubmission | null>(null);
@@ -24,46 +64,53 @@ export function PaymentVerificationClient() {
     return submissions.filter((s) => s.status === statusTab);
   }, [submissions, statusTab]);
 
-  function handleApprove(sub: PaymentSubmission) {
-    setSubmissions((prev) =>
-      prev.map((item) =>
-        item.id === sub.id
-          ? {
-              ...item,
-              status: 'APPROVED',
-              verifiedBy: 'Rajesh Kulkarni',
-              verifiedAt: '14 Dec 2026, 02:30 PM',
-            }
-          : item
-      )
-    );
+  async function handleApprove(sub: PaymentSubmission) {
+    const res = await fetch(`/api/admin/payments/${sub.id}/approve`, {
+      method: 'POST',
+      credentials: 'same-origin',
+    });
+    const data = await res.json();
+    if (res.ok) {
+      setSubmissions((prev) =>
+        prev.map((item) =>
+          item.id === sub.id ? { ...item, status: 'APPROVED' } : item
+        )
+      );
+      setNotice(`Payment ${sub.submissionRef} (${sub.flatNumber}) approved.`);
+    } else {
+      setNotice(data.error || 'Failed to approve payment.');
+    }
     setApproveTarget(null);
     setReviewItem(null);
-    setNotice(`Payment ${sub.submissionRef} (${sub.flatNumber}) marked Approved (Static preview).`);
     setTimeout(() => setNotice(''), 3500);
   }
 
-  function handleRejectSubmit(e: React.FormEvent) {
+  async function handleRejectSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!rejectReason.trim()) {
       setRejectError('A rejection reason is mandatory.');
       return;
     }
     if (!rejectTarget) return;
-    setSubmissions((prev) =>
-      prev.map((item) =>
-        item.id === rejectTarget.id
-          ? {
-              ...item,
-              status: 'REJECTED',
-              rejectionReason: rejectReason.trim(),
-              verifiedBy: 'Rajesh Kulkarni',
-              verifiedAt: '14 Dec 2026, 02:30 PM',
-            }
-          : item
-      )
-    );
-    setNotice(`Payment ${rejectTarget.submissionRef} rejected with reason (Static preview).`);
+    const res = await fetch(`/api/admin/payments/${rejectTarget.id}/reject`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ reason: rejectReason.trim() }),
+    });
+    const data = await res.json();
+    if (res.ok) {
+      setSubmissions((prev) =>
+        prev.map((item) =>
+          item.id === rejectTarget.id
+            ? { ...item, status: 'REJECTED', rejectionReason: rejectReason.trim() }
+            : item
+        )
+      );
+      setNotice(`Payment ${rejectTarget.submissionRef} rejected.`);
+    } else {
+      setNotice(data.error || 'Failed to reject payment.');
+    }
     setRejectTarget(null);
     setReviewItem(null);
     setRejectReason('');
@@ -105,7 +152,9 @@ export function PaymentVerificationClient() {
 
       {/* Submissions Table */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
-        {filtered.length === 0 ? (
+        {loading ? (
+          <p className="p-6 text-sm text-slate-500">Loading payment submissions...</p>
+        ) : filtered.length === 0 ? (
           <EmptyState
             title="No payment submissions"
             description="There are no payment submissions in this status category."

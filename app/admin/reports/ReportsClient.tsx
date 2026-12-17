@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BarChart3, FileSpreadsheet, FileText, Info } from 'lucide-react';
 import { PageHeader } from '@/components/super-admin/PageHeader';
 import { StatCard } from '@/components/super-admin/StatCard';
@@ -17,16 +17,60 @@ const REPORT_CATEGORIES = [
   { id: 'expense', label: 'Expense Summary' },
 ];
 
-const WING_SUMMARY: Array<{ wing: string; billed: number; collected: number; pending: number }> = [];
-
 export function ReportsClient() {
   const [selectedReport, setSelectedReport] = useState('monthly');
   const [period, setPeriod] = useState('December 2026');
   const [exportNotice, setExportNotice] = useState('');
+  const [totalBilled, setTotalBilled] = useState(0);
+  const [totalCollected, setTotalCollected] = useState(0);
+  const [totalExpenses, setTotalExpenses] = useState(0);
+  const [wingSummary, setWingSummary] = useState<
+    Array<{ wing: string; billed: number; collected: number; pending: number }>
+  >([]);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/admin/reports', { credentials: 'same-origin', cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        setTotalBilled(Number(data.totalBilledPaise || 0));
+        setTotalCollected(Number(data.totalCollectedPaise || 0));
+        setTotalExpenses(Number(data.totalExpensesPaise || 0));
+        setWingSummary(Array.isArray(data.wingSummary) ? data.wingSummary : []);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  function handleExportCsv() {
+    const header = 'Wing,Billed (INR),Collected (INR),Pending (INR)\n';
+    const rows = wingSummary
+      .map(
+        (r) =>
+          `"${r.wing}",${(r.billed / 100).toFixed(2)},${(r.collected / 100).toFixed(2)},${(
+            r.pending / 100
+          ).toFixed(2)}`
+      )
+      .join('\n');
+    const blob = new Blob([header + rows], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `society-report-${selectedReport}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   function handleExportPreview(format: 'PDF' | 'Excel') {
+    if (format === 'Excel') {
+      handleExportCsv();
+      return;
+    }
     setExportNotice(
-      `${format} export for "${REPORT_CATEGORIES.find((r) => r.id === selectedReport)?.label}" (${period}) is a static UI preview — backend export will be connected in Stage 2.`
+      `PDF export for "${REPORT_CATEGORIES.find((r) => r.id === selectedReport)?.label}" (${period}) can be printed via browser Print (Ctrl+P).`
     );
     setTimeout(() => setExportNotice(''), 4500);
   }
@@ -68,22 +112,22 @@ export function ReportsClient() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <StatCard
           title="Total Billed"
-          value={formatINR(0)}
+          value={formatINR(totalBilled)}
           subtitle="From Supabase"
           icon={BarChart3}
           tone="blue"
         />
         <StatCard
           title="Total Collected"
-          value={formatINR(0)}
-          subtitle="From Supabase"
+          value={formatINR(totalCollected)}
+          subtitle="Verified payments"
           icon={BarChart3}
           tone="emerald"
         />
         <StatCard
           title="Total Expenses"
-          value={formatINR(0)}
-          subtitle="No expenses table yet"
+          value={formatINR(totalExpenses)}
+          subtitle="From Supabase"
           icon={BarChart3}
           tone="amber"
         />
@@ -129,7 +173,7 @@ export function ReportsClient() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
-              {WING_SUMMARY.map((row) => (
+              {wingSummary.map((row) => (
                 <tr key={row.wing} className="hover:bg-slate-50">
                   <td className="py-3 px-4 font-medium text-slate-900">{row.wing}</td>
                   <td className="py-3 px-4 text-right text-slate-700">{formatINR(row.billed)}</td>

@@ -270,8 +270,33 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
     router.refresh();
   };
 
-  const handleComplainSubmit = (e: React.FormEvent) => {
+  const handleComplainSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    try {
+      const supabase = getSupabaseBrowserClient();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      const token = session?.access_token;
+      if (token) {
+        const res = await fetch("/api/resident/discrepancy-requests", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            category: complainCategory,
+            related_ref: complainTitle.trim() || undefined,
+            description: complainDetails.trim(),
+          }),
+        });
+        if (!res.ok) return;
+      }
+    } catch {
+      return;
+    }
+
     setComplainSubmitted(true);
     setTimeout(() => {
       setComplainSubmitted(false);

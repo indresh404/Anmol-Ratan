@@ -5,57 +5,71 @@ import { Banknote, Check, Info } from 'lucide-react';
 import { PageHeader } from '@/components/super-admin/PageHeader';
 import { PaymentMethod } from '@/lib/admin/types';
 
-interface FlatOption {
-  id: string;
-  flatNumber: string;
-  ownerName: string;
+interface UnpaidBillOption {
+  bill_id: number;
+  wing: string;
+  room_no: string;
+  residentName: string;
+  billing_month: number;
+  billing_year: number;
+  remainingRupees: number;
 }
 
 export function OfflinePaymentsClient() {
-  const [flats, setFlats] = useState<FlatOption[]>([]);
-  const [flatNumber, setFlatNumber] = useState('');
+  const [bills, setBills] = useState<UnpaidBillOption[]>([]);
+  const [selectedBillId, setSelectedBillId] = useState('');
+  const [amount, setAmount] = useState('');
+  const [method, setMethod] = useState<'' | Exclude<PaymentMethod, 'UPI'>>('');
+  const [paymentDate, setPaymentDate] = useState('');
+  const [reference, setReference] = useState('');
+  const [notes, setNotes] = useState('');
+  const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [submittedMsg, setSubmittedMsg] = useState('');
 
   useEffect(() => {
     let active = true;
-    fetch('/api/admin/flats', { credentials: 'same-origin' })
+    fetch('/api/admin/billing', { credentials: 'same-origin', cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (!active || !data?.flats) return;
-        setFlats(data.flats);
+        if (!active || !data?.bills) return;
+        setBills(
+          data.bills
+            .filter((b: Record<string, unknown>) => {
+              const st = String(b.status || '').toUpperCase();
+              return st !== 'PAID' && st !== 'CANCELLED';
+            })
+            .map((b: Record<string, unknown>) => {
+              const total = Number(b.total_amount_paise || 0);
+              const paid = Number(b.paid_amount_paise || 0);
+              return {
+                bill_id: Number(b.bill_id),
+                wing: String(b.wing || 'A'),
+                room_no: String(b.room_no || '—'),
+                residentName: String(b.residentName || 'Unassigned'),
+                billing_month: Number(b.billing_month || 1),
+                billing_year: Number(b.billing_year || 2026),
+                remainingRupees: Math.max(0, (total - paid) / 100),
+              };
+            })
+        );
       })
       .catch(() => {});
     return () => {
       active = false;
     };
   }, []);
-  const [amount, setAmount] = useState('');
-  const [method, setMethod] = useState<'' | Exclude<PaymentMethod, 'UPI'>>('');
-  const [paymentDate, setPaymentDate] = useState('');
-  const [reference, setReference] = useState('');
-  const [billingMonth, setBillingMonth] = useState('');
-  const [billingYear, setBillingYear] = useState('');
-  const [allocation, setAllocation] = useState('');
-  const [notes, setNotes] = useState('');
-  const [error, setError] = useState('');
-  const [submitted, setSubmitted] = useState(false);
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError('');
-    if (!flatNumber) {
-      setError('Please select a flat and resident.');
+    setSubmittedMsg('');
+    if (!selectedBillId) {
+      setError('Please select a flat and unpaid bill.');
       return;
     }
     if (!method) {
       setError('Please select a payment method.');
-      return;
-    }
-    if (!billingMonth || !billingYear) {
-      setError('Please select both billing month and year.');
-      return;
-    }
-    if (!allocation) {
-      setError('Please select a payment allocation.');
       return;
     }
     const num = Number(amount);
@@ -67,30 +81,59 @@ export function OfflinePaymentsClient() {
       setError(`A ${method === 'CHEQUE' ? 'cheque number' : 'bank reference'} is required.`);
       return;
     }
-    setSubmitted(true);
+
+    setSubmitting(true);
+    try {
+      const res = await fetch('/api/admin/payments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          billId: Number(selectedBillId),
+          amountRupees: num,
+          paymentMethod: method,
+          paymentDate: paymentDate || new Date().toISOString().slice(0, 10),
+          transactionId: reference.trim() || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || 'Failed to record payment.');
+      } else {
+        setSubmittedMsg(`Offline ${method.replace('_', ' ')} payment of ₹${num} recorded (PAY-${data.paymentId}).`);
+        setSelectedBillId('');
+        setAmount('');
+        setMethod('');
+        setPaymentDate('');
+        setReference('');
+        setNotes('');
+      }
+    } catch {
+      setError('Failed to record payment.');
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Record Cash, Cheque, or Bank Payment"
-        description="Enter payments received directly at the society office (Static UI)"
+        description="Enter payments received directly at the society office"
       />
 
       <div className="max-w-2xl bg-white rounded-xl border border-slate-200 p-6 shadow-xs space-y-5">
         <div className="flex items-start gap-2.5 p-3.5 rounded-lg bg-blue-50 border border-blue-200 text-xs text-blue-800">
           <Info className="w-4 h-4 shrink-0 mt-0.5" />
           <span>
-            Offline entries are recorded for verification and allocation. Cheques remain pending
-            until clearance is confirmed.
+            Offline payments are recorded in Supabase and automatically update the bill balance.
           </span>
         </div>
 
-        {submitted && (
+        {submittedMsg && (
           <div className="flex items-center gap-2 px-4 py-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
             <Check className="w-4 h-4 shrink-0" />
-            Offline {method.replace('_', ' ')} payment of ₹{amount} for Flat {flatNumber} recorded
-            (Static preview — no backend mutation).
+            {submittedMsg}
           </div>
         )}
 
@@ -104,18 +147,18 @@ export function OfflinePaymentsClient() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Flat & Resident
+                Unpaid Bill (Flat &amp; Resident)
               </label>
               <select
-                value={flatNumber}
-                onChange={(e) => setFlatNumber(e.target.value)}
+                value={selectedBillId}
+                onChange={(e) => setSelectedBillId(e.target.value)}
                 className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm bg-white"
                 required
               >
-                <option value="">Select flat & resident</option>
-                {flats.map((f) => (
-                  <option key={f.id} value={f.flatNumber}>
-                    {f.flatNumber} — {f.ownerName}
+                <option value="">Select unpaid bill</option>
+                {bills.map((b) => (
+                  <option key={b.bill_id} value={b.bill_id}>
+                    {b.wing}-{b.room_no} ({b.residentName}) · {b.billing_month}/{b.billing_year} · Due ₹{b.remainingRupees}
                   </option>
                 ))}
               </select>
@@ -167,7 +210,7 @@ export function OfflinePaymentsClient() {
               />
             </div>
 
-            <div>
+            <div className="sm:col-span-2">
               <label className="block text-xs font-medium text-slate-700 mb-1">
                 {method === 'CHEQUE'
                   ? 'Cheque Number & Bank'
@@ -179,85 +222,10 @@ export function OfflinePaymentsClient() {
                 type="text"
                 value={reference}
                 onChange={(e) => setReference(e.target.value)}
-                placeholder={
-                  method === 'CHEQUE'
-                    ? 'e.g., CHQ-558291 (HDFC)'
-                    : method === 'BANK_TRANSFER'
-                    ? 'e.g., NEFT/9928174'
-                    : 'e.g., CASH-REG-120'
-                }
+                placeholder="Enter reference or cheque number"
                 className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
               />
             </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Billing Month
-                </label>
-                <select
-                  value={billingMonth}
-                  onChange={(e) => setBillingMonth(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm bg-white"
-                  required
-                >
-                  <option value="">Select month</option>
-                  {[
-                    'January',
-                    'February',
-                    'March',
-                    'April',
-                    'May',
-                    'June',
-                    'July',
-                    'August',
-                    'September',
-                    'October',
-                    'November',
-                    'December',
-                  ].map((m) => (
-                    <option key={m} value={m}>
-                      {m}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Billing Year
-                </label>
-                <select
-                  value={billingYear}
-                  onChange={(e) => setBillingYear(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm bg-white"
-                  required
-                >
-                  <option value="">Select year</option>
-                  {['2024', '2025', '2026', '2027', '2028'].map((y) => (
-                    <option key={y} value={y}>
-                      {y}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              Payment Allocation
-            </label>
-            <select
-              value={allocation}
-              onChange={(e) => setAllocation(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm bg-white"
-              required
-            >
-              <option value="">Select payment allocation</option>
-              <option value="Current Month Maintenance">Current Month Maintenance</option>
-              <option value="Previous Outstanding + Interest">Previous Outstanding + Interest</option>
-              <option value="Advance / Resident Credit">Advance / Resident Credit</option>
-            </select>
           </div>
 
           <div>
@@ -266,7 +234,7 @@ export function OfflinePaymentsClient() {
               rows={3}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Optional remarks about cash handover or cheque deposit..."
+              placeholder="Optional remarks..."
               className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
             />
           </div>
@@ -274,10 +242,11 @@ export function OfflinePaymentsClient() {
           <div className="flex justify-end pt-2">
             <button
               type="submit"
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#2563EB] text-white text-xs font-semibold hover:bg-blue-700 cursor-pointer"
+              disabled={submitting}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#2563EB] text-white text-xs font-semibold hover:bg-blue-700 disabled:opacity-50 cursor-pointer"
             >
               <Banknote className="w-4 h-4" />
-              Record Offline Payment
+              {submitting ? 'Recording...' : 'Record Offline Payment'}
             </button>
           </div>
         </form>

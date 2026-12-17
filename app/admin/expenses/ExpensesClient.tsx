@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Plus, Receipt, FileCheck, X, Check } from 'lucide-react';
 import { PageHeader } from '@/components/super-admin/PageHeader';
 import { StatCard } from '@/components/super-admin/StatCard';
@@ -30,30 +30,78 @@ export function ExpensesClient() {
   const [method, setMethod] = useState<'' | PaymentMethod>('');
   const [notice, setNotice] = useState('');
 
+  useEffect(() => {
+    let active = true;
+    fetch('/api/admin/expenses', { credentials: 'same-origin', cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active || !data?.expenses) return;
+        setExpenses(
+          data.expenses.map((e: Record<string, unknown>) => ({
+            id: String(e.id),
+            expenseCode: String(e.expense_code),
+            category: e.category as ExpenseCategory,
+            vendor: String(e.vendor),
+            description: String(e.description),
+            amountPaise: Number(e.amount_paise || 0),
+            expenseDate: String(e.expense_date || ''),
+            paymentMethod: e.payment_method as PaymentMethod,
+            hasDocument: false,
+            status: (e.status as ExpenseRecord['status']) || 'APPROVED',
+            createdBy: 'Admin',
+          }))
+        );
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const totalPaise = expenses.reduce((s, e) => s + e.amountPaise, 0);
 
-  function handleAddExpense(e: React.FormEvent) {
+  async function handleAddExpense(e: React.FormEvent) {
     e.preventDefault();
     if (!category || !method) return;
-    const newExp: ExpenseRecord = {
-      id: `exp-${Date.now()}`,
-      expenseCode: `EXP-2026-0${expenses.length + 45}`,
-      category,
-      vendor: vendor.trim(),
-      description: description.trim(),
-      amountPaise: rupeesToPaise(Number(amount)),
-      expenseDate: '14 Dec 2026',
-      paymentMethod: method,
-      hasDocument: false,
-      status: 'APPROVED',
-      createdBy: 'Rajesh Kulkarni',
-    };
-    setExpenses((prev) => [newExp, ...prev]);
+    const res = await fetch('/api/admin/expenses', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({
+        category,
+        vendor: vendor.trim(),
+        description: description.trim(),
+        amountPaise: rupeesToPaise(Number(amount)),
+        paymentMethod: method,
+      }),
+    });
+    const data = await res.json();
+    if (res.ok && data?.expense) {
+      const exp = data.expense;
+      setExpenses((prev) => [
+        {
+          id: exp.id,
+          expenseCode: exp.expense_code,
+          category: exp.category,
+          vendor: exp.vendor,
+          description: exp.description,
+          amountPaise: exp.amount_paise,
+          expenseDate: exp.expense_date,
+          paymentMethod: exp.payment_method,
+          hasDocument: false,
+          status: exp.status,
+          createdBy: 'Admin',
+        },
+        ...prev,
+      ]);
+      setNotice(`Expense ${exp.expense_code} saved.`);
+    } else {
+      setNotice(data.error || 'Failed to save expense.');
+    }
     setShowAdd(false);
     setVendor('');
     setAmount('');
     setDescription('');
-    setNotice(`Expense ${newExp.expenseCode} added (Static preview).`);
     setTimeout(() => setNotice(''), 3500);
   }
 

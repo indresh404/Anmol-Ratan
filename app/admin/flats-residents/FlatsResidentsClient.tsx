@@ -41,8 +41,8 @@ export function FlatsResidentsClient() {
               ownerPhone: String(f.ownerPhone || '—'),
               ownerEmail: String(f.ownerEmail || '—'),
               authorizedOccupants: [],
-              twoWheelers: 0,
-              fourWheelers: 0,
+              twoWheelers: Number(f.twoWheelers || 0),
+              fourWheelers: Number(f.fourWheelers || 0),
               parkingSlots: [],
               monthlyMaintenancePaise: 0,
               outstandingPaise: Number(f.outstandingPaise || 0),
@@ -136,7 +136,7 @@ export function FlatsResidentsClient() {
     <div className="space-y-6">
       <PageHeader
         title="Flats & Residents"
-        description="Search any flat, check owner or tenant details, and see parking and dues (Sample Data)"
+        description="Search any flat, check owner or tenant details, and see parking and dues"
       />
 
       {savedNotice && (
@@ -244,7 +244,9 @@ export function FlatsResidentsClient() {
                         <p className="text-[11px] text-slate-500">Tenant: {flat.tenantName}</p>
                       )}
                     </td>
-                    <td className="py-3 px-4 text-xs text-slate-600">—</td>
+                    <td className="py-3 px-4 text-xs text-slate-600">
+                      {flat.twoWheelers} TW · {flat.fourWheelers} FW
+                    </td>
                     <td className="py-3 px-4 text-right font-semibold text-slate-900">
                       {formatINR(flat.outstandingPaise)}
                     </td>

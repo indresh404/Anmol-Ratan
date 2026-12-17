@@ -34,12 +34,16 @@ interface AdminPortalSidebarProps {
   collapsed: boolean;
   mobileOpen: boolean;
   onCloseMobile: () => void;
+  onLogout: () => void;
+  loggingOut?: boolean;
 }
 
 export function AdminPortalSidebar({
   collapsed,
   mobileOpen,
   onCloseMobile,
+  onLogout,
+  loggingOut = false,
 }: AdminPortalSidebarProps) {
   const pathname = usePathname();
 
@@ -93,14 +97,18 @@ export function AdminPortalSidebar({
       </nav>
 
       <div className="p-2.5 border-t border-slate-800 shrink-0 space-y-1">
-        <Link
-          href="/admin/login"
-          onClick={onCloseMobile}
-          className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800/80 hover:text-white transition-colors"
+        <button
+          type="button"
+          onClick={() => {
+            onCloseMobile();
+            onLogout();
+          }}
+          disabled={loggingOut}
+          className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800/80 hover:text-white disabled:opacity-50 transition-colors cursor-pointer"
         >
           <LogOut className="w-4 h-4 shrink-0" />
-          {!collapsed && <span>Sign Out</span>}
-        </Link>
+          {!collapsed && <span>{loggingOut ? 'Signing Out...' : 'Sign Out'}</span>}
+        </button>
       </div>
     </div>
   );

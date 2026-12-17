@@ -22,8 +22,26 @@ export function AdminPortalShell({
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   const isLoginPage = pathname === '/admin/login';
+
+  async function handleLogout() {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      const res = await fetch('/api/admin/auth/logout', {
+        method: 'POST',
+        credentials: 'same-origin',
+      });
+      if (res.ok) {
+        router.push('/admin/login');
+        router.refresh();
+      }
+    } finally {
+      setLoggingOut(false);
+    }
+  }
 
   useEffect(() => {
     if (!isLoginPage && !authenticated) {
@@ -54,12 +72,16 @@ export function AdminPortalShell({
         collapsed={collapsed}
         mobileOpen={mobileOpen}
         onCloseMobile={() => setMobileOpen(false)}
+        onLogout={handleLogout}
+        loggingOut={loggingOut}
       />
       <div className="flex-1 flex flex-col min-w-0">
         <AdminPortalHeader
           userName={initialName || 'Committee Member'}
           userEmail={initialEmail}
           onToggleSidebar={handleToggleSidebar}
+          onLogout={handleLogout}
+          loggingOut={loggingOut}
         />
         <main className="flex-1 p-4 lg:p-6 max-w-[1440px] w-full mx-auto">{children}</main>
       </div>

@@ -76,39 +76,39 @@ export function BillingClient() {
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!active) return;
-        if (data?.bills && Array.isArray(data.bills) && data.bills.length > 0) {
+        if (data?.bills && Array.isArray(data.bills)) {
           setBills(
             data.bills.map((b: Record<string, unknown>) => {
-              const room = Array.isArray(b.rooms)
-                ? b.rooms[0]
-                : (b.rooms as Record<string, unknown> | null);
-              const usr = Array.isArray(b.users)
-                ? b.users[0]
-                : (b.users as Record<string, unknown> | null);
-              const wing = (room?.wing as WingCode) || 'A';
-              const roomNum = String(room?.room_number || '101');
+              const wing = (b.wing as WingCode) || 'A';
+              const roomNum = String(b.room_no || '—');
               const mIdx = Number(b.billing_month || 1) - 1;
               const mName = MONTH_NAMES[mIdx] || 'Month';
-              const currentPaise = Number(b.maintenance_amount_paise || 0);
-              const penaltyPaise = Number(b.late_penalty_paise || 0);
+              const currentPaise = Number(b.base_amount_paise || 0);
+              const penaltyPaise = Number(b.late_fee_paise || 0);
+              const totalPaise = Number(b.total_amount_paise || currentPaise + penaltyPaise);
+              const paidPaise = Number(b.paid_amount_paise || 0);
+              const rawItems = Array.isArray(b.items) ? b.items : [];
               return {
-                id: String(b.id),
+                id: String(b.bill_id),
                 billNumber: `BILL-${b.billing_year}-${String(b.billing_month).padStart(2, '0')}-${wing}${roomNum}`,
-                flatId: String(b.room_id),
+                flatId: String(b.flat_id),
                 flatNumber: `${wing}-${roomNum}`,
                 wing,
-                residentName: String(usr?.name || 'Unassigned'),
+                residentName: String(b.residentName || 'Unassigned'),
                 billingMonth: `${mName} ${b.billing_year}`,
-                issueDate: String(b.due_date || ''),
+                issueDate: String(b.generated_at || b.due_date || '').slice(0, 10),
                 dueDate: String(b.due_date || ''),
-                items: [{ label: 'Monthly Maintenance', amountPaise: currentPaise }],
+                items:
+                  rawItems.length > 0
+                    ? rawItems
+                    : [{ label: 'Monthly Maintenance', amountPaise: currentPaise }],
                 currentChargePaise: currentPaise,
                 previousDuesPaise: 0,
                 interestPaise: penaltyPaise,
                 adjustmentsPaise: 0,
-                totalPayablePaise: currentPaise + penaltyPaise,
-                paidPaise: Number(b.paid_amount_paise || 0),
-                status: b.status === 'PAID' ? 'PAID' : 'ISSUED',
+                totalPayablePaise: totalPaise,
+                paidPaise,
+                status: (b.status as BillStatus) || 'ISSUED',
               } as MaintenanceBill;
             })
           );

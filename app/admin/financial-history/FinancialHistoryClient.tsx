@@ -24,26 +24,20 @@ export function FinancialHistoryClient() {
         if (!active || !data?.payments) return;
         setTransactions(
           data.payments.map((p: Record<string, unknown>) => {
-            const room = Array.isArray(p.rooms)
-              ? p.rooms[0]
-              : (p.rooms as Record<string, unknown> | null);
-            const usr = Array.isArray(p.users)
-              ? p.users[0]
-              : (p.users as Record<string, unknown> | null);
-            const wingCode = (room?.wing as WingCode) || 'A';
-            const roomNum = String(room?.room_number || '101');
+            const wingCode = (p.wing as WingCode) || 'A';
+            const roomNum = String(p.room_no || '—');
             return {
-              id: String(p.id),
+              id: String(p.payment_id),
               flatNumber: `${wingCode}-${roomNum}`,
               wing: wingCode,
-              residentName: String(usr?.name || 'Unassigned'),
-              billingMonth: `${p.billing_month}/${p.billing_year}`,
-              amountPaise: Number(p.paid_amount_paise || p.maintenance_amount_paise || 0),
-              method: 'BANK_TRANSFER',
-              reference: String(p.id).slice(0, 8).toUpperCase(),
-              date: String(p.paid_at || p.due_date || '').slice(0, 10),
-              status: p.status === 'PAID' ? 'APPROVED' : 'PENDING',
-              verifiedBy: p.status === 'PAID' ? 'Admin' : 'Pending',
+              residentName: String(p.resident_name || 'Resident'),
+              billingMonth: p.billing_month ? `${p.billing_month}/${p.billing_year}` : '—',
+              amountPaise: Number(p.amount_paise || 0),
+              method: (String(p.payment_method || 'CASH').toUpperCase() as PaymentMethod) || 'CASH',
+              reference: String(p.transaction_id || `PAY-${p.payment_id}`),
+              date: String(p.payment_date || p.submitted_at || '').slice(0, 10),
+              status: (p.status as FinancialTransaction['status']) || 'PENDING',
+              verifiedBy: String(p.verified_by_name || 'Pending'),
             } as FinancialTransaction;
           })
         );

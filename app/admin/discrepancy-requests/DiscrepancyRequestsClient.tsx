@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { MessageSquare, X, Check } from 'lucide-react';
 import { PageHeader } from '@/components/super-admin/PageHeader';
 import { StatusBadge } from '@/components/super-admin/StatusBadge';
@@ -13,23 +13,50 @@ export function DiscrepancyRequestsClient() {
   const [newStatus, setNewStatus] = useState<DiscrepancyStatus>('UNDER_REVIEW');
   const [notice, setNotice] = useState('');
 
+  useEffect(() => {
+    let active = true;
+    fetch('/api/admin/discrepancy-requests', { credentials: 'same-origin', cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (active && data?.requests) setRequests(data.requests);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
   function openDetail(req: DiscrepancyRequest) {
     setSelected(req);
     setResponseText(req.adminResponse || '');
     setNewStatus(req.status);
   }
 
-  function handleUpdate(e: React.FormEvent) {
+  async function handleUpdate(e: React.FormEvent) {
     e.preventDefault();
     if (!selected) return;
-    setRequests((prev) =>
-      prev.map((r) =>
-        r.id === selected.id
-          ? { ...r, status: newStatus, adminResponse: responseText.trim() || undefined }
-          : r
-      )
-    );
-    setNotice(`Updated request ${selected.requestId} to ${newStatus.replace('_', ' ')} (Static preview).`);
+    const res = await fetch('/api/admin/discrepancy-requests', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({
+        id: selected.id,
+        status: newStatus,
+        adminResponse: responseText.trim() || undefined,
+      }),
+    });
+    if (res.ok) {
+      setRequests((prev) =>
+        prev.map((r) =>
+          r.id === selected.id
+            ? { ...r, status: newStatus, adminResponse: responseText.trim() || undefined }
+            : r
+        )
+      );
+      setNotice(`Updated request ${selected.requestId} to ${newStatus.replace('_', ' ')}.`);
+    } else {
+      setNotice('Failed to update request.');
+    }
     setSelected(null);
     setTimeout(() => setNotice(''), 3500);
   }
@@ -38,7 +65,7 @@ export function DiscrepancyRequestsClient() {
     <div className="space-y-6">
       <PageHeader
         title="Resident Requests & Complaints"
-        description="Review questions from residents about their bills or payments and send a reply (Sample Data)"
+        description="Review questions from residents about their bills or payments and send a reply"
       />
 
       {notice && (

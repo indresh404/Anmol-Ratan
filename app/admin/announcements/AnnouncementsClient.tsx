@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Megaphone, Plus, X, Check } from 'lucide-react';
 import { PageHeader } from '@/components/super-admin/PageHeader';
 import { StatusBadge } from '@/components/super-admin/StatusBadge';
@@ -14,23 +14,42 @@ export function AnnouncementsClient() {
   const [scope, setScope] = useState<'' | AnnouncementItem['scope']>('');
   const [notice, setNotice] = useState('');
 
-  function handlePublish(e: React.FormEvent) {
+  useEffect(() => {
+    let active = true;
+    fetch('/api/admin/announcements', { credentials: 'same-origin', cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (active && data?.announcements) setItems(data.announcements);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function handlePublish(e: React.FormEvent) {
     e.preventDefault();
     if (!scope) return;
-    const newItem: AnnouncementItem = {
-      id: `ann-${Date.now()}`,
-      title: title.trim(),
-      message: message.trim(),
-      publishedDate: '14 Dec 2026',
-      scope,
-      status: 'PUBLISHED',
-      author: 'Rajesh Kulkarni',
-    };
-    setItems((prev) => [newItem, ...prev]);
+    const res = await fetch('/api/admin/announcements', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({
+        title: title.trim(),
+        message: message.trim(),
+        scope,
+      }),
+    });
+    const data = await res.json();
+    if (res.ok && data?.announcement) {
+      setItems((prev) => [data.announcement, ...prev]);
+      setNotice('Announcement published.');
+    } else {
+      setNotice(data.error || 'Failed to publish announcement.');
+    }
     setShowCreate(false);
     setTitle('');
     setMessage('');
-    setNotice('Announcement published to static preview list.');
     setTimeout(() => setNotice(''), 3500);
   }
 

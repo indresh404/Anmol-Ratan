@@ -13,8 +13,7 @@ export async function GET() {
 
     const [
       { count: totalFlats, error: flatsErr },
-      { data: bills, error: billsErr },
-      { data: payments, error: payErr },
+      { data: recentBills, error: recentErr },
       { count: pendingRequestsCount, error: reqErr },
     ] = await Promise.all([
       supabase.from('flats').select('*', { count: 'exact', head: true }),
@@ -25,45 +24,90 @@ export async function GET() {
         )
         .order('billing_year', { ascending: false })
         .order('billing_month', { ascending: false })
-        .limit(100),
-      supabase.from('payments').select('payment_id, amount, status'),
+        .limit(6),
       supabase
         .from('resident_registration_requests')
         .select('*', { count: 'exact', head: true })
         .eq('status', 'Pending'),
     ]);
 
-    const firstError = flatsErr || billsErr || payErr || reqErr;
+    const firstError = flatsErr || recentErr || reqErr;
     if (firstError) {
       return NextResponse.json({ error: firstError.message }, { status: 500 });
     }
 
-    const billRows = bills || [];
+    // Paginate all payments in chunks of 1000 and group verified payments by bill_id
+    const paidByBillPaise = new Map<number, number>();
+    let totalCollectedPaise = 0;
+    let paymentsToVerifyCount = 0;
+    const pageSize = 1000;
+    let payFrom = 0;
+
+    while (true) {
+      const { data: payPage, error: payErr } = await supabase
+        .from('payments')
+        .select('payment_id, bill_id, amount, status')
+        .order('payment_id', { ascending: true })
+        .range(payFrom, payFrom + pageSize - 1);
+
+      if (payErr) {
+        return NextResponse.json({ error: payErr.message }, { status: 500 });
+      }
+
+      const payRows = payPage || [];
+      for (const p of payRows) {
+        const st = String(p.status || '').trim().toLowerCase();
+        if (st === 'approved' || st === 'verified' || st === 'paid') {
+          const amtPaise = Math.round(Number(p.amount || 0) * 100);
+          totalCollectedPaise += amtPaise;
+          if (p.bill_id) {
+            paidByBillPaise.set(p.bill_id, (paidByBillPaise.get(p.bill_id) || 0) + amtPaise);
+          }
+        } else if (st === 'pending' || st === 'submitted') {
+          paymentsToVerifyCount += 1;
+        }
+      }
+
+      if (payRows.length < pageSize) break;
+      payFrom += pageSize;
+    }
+
+    // Paginate all maintenance_bills in chunks of 1000 to avoid PostgREST row limits
     let totalBilledPaise = 0;
     let unpaidCount = 0;
     let unpaidAmountPaise = 0;
+    let from = 0;
 
-    for (const b of billRows) {
-      const totalPaise = Math.round(Number(b.total_amount || 0) * 100);
-      totalBilledPaise += totalPaise;
-      const st = String(b.status || '').trim().toLowerCase();
-      if (st !== 'paid' && st !== 'cancelled') {
-        unpaidCount += 1;
-        unpaidAmountPaise += totalPaise;
+    while (true) {
+      const { data: billPage, error: pageErr } = await supabase
+        .from('maintenance_bills')
+        .select('bill_id, total_amount, status')
+        .order('bill_id', { ascending: true })
+        .range(from, from + pageSize - 1);
+
+      if (pageErr) {
+        return NextResponse.json({ error: pageErr.message }, { status: 500 });
       }
-    }
 
-    const paymentRows = payments || [];
-    let totalCollectedPaise = 0;
-    let paymentsToVerifyCount = 0;
-
-    for (const p of paymentRows) {
-      const st = String(p.status || '').trim().toLowerCase();
-      if (st === 'approved' || st === 'verified' || st === 'paid') {
-        totalCollectedPaise += Math.round(Number(p.amount || 0) * 100);
-      } else if (st === 'pending' || st === 'submitted') {
-        paymentsToVerifyCount += 1;
+      const rows = billPage || [];
+      for (const b of rows) {
+        const totalPaise = Math.round(Number(b.total_amount || 0) * 100);
+        const st = String(b.status || '').trim().toLowerCase();
+        if (st !== 'cancelled') {
+          totalBilledPaise += totalPaise;
+        }
+        if (st !== 'paid' && st !== 'cancelled') {
+          const paidPaise = paidByBillPaise.get(b.bill_id) || 0;
+          const remaining = Math.max(0, totalPaise - paidPaise);
+          if (remaining > 0) {
+            unpaidCount += 1;
+            unpaidAmountPaise += remaining;
+          }
+        }
       }
+
+      if (rows.length < pageSize) break;
+      from += pageSize;
     }
 
     return NextResponse.json(
@@ -75,7 +119,7 @@ export async function GET() {
         unpaidAmountPaise,
         paymentsToVerifyCount,
         pendingRequestsCount: pendingRequestsCount ?? 0,
-        recentBills: billRows.slice(0, 6),
+        recentBills: recentBills || [],
       },
       { headers: { 'Cache-Control': 'no-store' } }
     );

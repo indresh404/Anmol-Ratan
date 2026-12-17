@@ -167,22 +167,7 @@ export default function ResidentSettingsPage() {
       } = await supabase.auth.getSession();
 
       if (!session) {
-        // Legacy local-only session fallback.
-        if (!resident) {
-          setError("Please sign in again to save your profile.");
-          return;
-        }
-        const legacyUpdated: ResidentProfile = {
-          ...resident,
-          name: editName.trim(),
-          phone: editPhone.trim(),
-          wing: editWing,
-          flatNumber: editRoom,
-          occupancyType: editOccupancy,
-        };
-        setResidentSession(legacyUpdated);
-        setResident(legacyUpdated);
-        setSuccess("Profile details updated.");
+        setError("Your session has expired. Please sign in again to save your profile.");
         return;
       }
 

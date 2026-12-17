@@ -12,8 +12,9 @@
 --   7. public.bill_items
 --   8. public.payments
 --
--- Supporting security table:
+-- Supporting security tables:
 --   9. public.auth_audit_logs (admin action / authentication audit trail)
+--  10. public.admin_credentials (generated Admin ID / access key, service-role only)
 --
 -- Run this entire file once in a fresh Supabase project's SQL Editor.
 -- It is CREATE-only and intentionally contains no ALTER/UPDATE patch blocks.
@@ -679,9 +680,7 @@ create table public.auth_audit_logs (
   created_at timestamptz not null default now()
 );
 
--- ============================================================================
--- SUPPORTING TABLE: ADMIN_CREDENTIALS (Generated Admin ID & Access Key)
--- ============================================================================
+-- Supporting security table: generated Admin ID and one-time access key.
 create table public.admin_credentials (
   id bigint generated always as identity primary key,
   user_id uuid not null unique references public.users (user_id) on delete cascade,
@@ -924,6 +923,7 @@ alter table public.maintenance_bills enable row level security;
 alter table public.bill_items enable row level security;
 alter table public.payments enable row level security;
 alter table public.auth_audit_logs enable row level security;
+alter table public.admin_credentials enable row level security;
 
 grant usage on schema public to authenticated, service_role;
 
@@ -1016,6 +1016,8 @@ grant select, insert, update, delete on public.maintenance_bills to service_role
 grant select, insert, update, delete on public.bill_items to service_role;
 grant select, insert, update, delete on public.payments to service_role;
 grant select, insert, update, delete on public.auth_audit_logs to service_role;
+grant select, insert, update, delete on public.admin_credentials to service_role;
+revoke all on public.admin_credentials from anon, authenticated;
 grant usage, select on all sequences in schema public to service_role;
 
 revoke all on function public.generate_monthly_bills(integer, integer, date) from public, anon, authenticated;

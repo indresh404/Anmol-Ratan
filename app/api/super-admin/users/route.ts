@@ -144,8 +144,7 @@ export async function POST(request: NextRequest) {
       email,
       {
         data: { full_name: parsed.data.name, phone: parsed.data.phone || null },
-        redirectTo:
-          parsed.data.type === 'admin' ? `${origin}/admin/login?invite=1` : `${origin}/resident`,
+        redirectTo: `${origin}/super-admin/login?invite=1`,
       }
     );
 
@@ -270,7 +269,7 @@ export async function PATCH(request: NextRequest) {
       const { error } = await getSupabaseAuthClient().auth.resetPasswordForEmail(target.email, {
         redirectTo:
           target.type === 'admin'
-            ? `${origin}/admin/login?reset=1`
+            ? `${origin}/super-admin/login?reset=1`
             : `${origin}/resident/reset-password`,
       });
       if (error) throw new Error(error.message);

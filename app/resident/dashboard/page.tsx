@@ -1,5 +1,6 @@
 "use client";
 
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -9,16 +10,34 @@ import {
   Clock3,
   CreditCard,
   Loader2,
+  MessageSquare,
   Receipt,
   RefreshCw,
+  Send,
+  ThumbsUp,
   Wallet,
 } from "lucide-react";
 import ResidentShell from "@/components/resident/ResidentShell";
 import {
   formatCurrency,
   formatDate,
+  formatDateTime,
   useResidentPortal,
 } from "@/components/resident/useResidentPortal";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+
+interface ComplaintItem {
+  complaint_id: number;
+  resident_id: string;
+  resident_name: string;
+  flat_label: string | null;
+  subject: string;
+  description: string;
+  status: string;
+  created_at: string;
+  upvote_count: number;
+  upvoted_by_me: boolean;
+}
 
 function StatusPill({ status }: { status: string }) {
   const style =
@@ -38,6 +57,117 @@ function StatusPill({ status }: { status: string }) {
 
 export default function ResidentDashboardPage() {
   const { data, loading, refreshing, error, reload, refresh } = useResidentPortal();
+
+  const [complaints, setComplaints] = useState<ComplaintItem[]>([]);
+  const [complaintsLoading, setComplaintsLoading] = useState(true);
+  const [complaintsError, setComplaintsError] = useState("");
+  const [complaintNotice, setComplaintNotice] = useState("");
+  const [subject, setSubject] = useState("");
+  const [description, setDescription] = useState("");
+  const [postingComplaint, setPostingComplaint] = useState(false);
+  const [upvotingId, setUpvotingId] = useState<number | null>(null);
+
+  const loadComplaints = useCallback(async () => {
+    setComplaintsLoading(true);
+    setComplaintsError("");
+    try {
+      const supabase = getSupabaseBrowserClient();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (!session) return;
+      const res = await fetch("/api/resident/complaints", {
+        headers: { Authorization: `Bearer ${session.access_token}` },
+        cache: "no-store",
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json?.error || "Failed to load complaints.");
+      setComplaints((json.complaints ?? []) as ComplaintItem[]);
+    } catch (err) {
+      setComplaintsError(err instanceof Error ? err.message : "Failed to load complaints.");
+    } finally {
+      setComplaintsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadComplaints();
+  }, [loadComplaints]);
+
+  async function handlePostComplaint(e: React.FormEvent) {
+    e.preventDefault();
+    if (postingComplaint) return;
+    const cleanSubject = subject.trim();
+    const cleanDescription = description.trim();
+    if (cleanSubject.length < 3) {
+      setComplaintsError("Please enter a subject for your complaint.");
+      return;
+    }
+    if (cleanDescription.length < 5) {
+      setComplaintsError("Please enter a description for your complaint.");
+      return;
+    }
+    setPostingComplaint(true);
+    setComplaintsError("");
+    setComplaintNotice("");
+    try {
+      const supabase = getSupabaseBrowserClient();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (!session) throw new Error("Please sign in again.");
+      const res = await fetch("/api/resident/complaints", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({
+          action: "create",
+          subject: cleanSubject,
+          description: cleanDescription,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json?.error || "Failed to post complaint.");
+      setComplaints((json.complaints ?? []) as ComplaintItem[]);
+      setSubject("");
+      setDescription("");
+      setComplaintNotice("Complaint posted successfully.");
+    } catch (err) {
+      setComplaintsError(err instanceof Error ? err.message : "Failed to post complaint.");
+    } finally {
+      setPostingComplaint(false);
+    }
+  }
+
+  async function handleToggleUpvote(complaintId: number) {
+    if (upvotingId !== null) return;
+    setUpvotingId(complaintId);
+    setComplaintsError("");
+    try {
+      const supabase = getSupabaseBrowserClient();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (!session) throw new Error("Please sign in again.");
+      const res = await fetch("/api/resident/complaints", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({ action: "toggle_upvote", complaint_id: complaintId }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json?.error || "Failed to update upvote.");
+      setComplaints((json.complaints ?? []) as ComplaintItem[]);
+    } catch (err) {
+      setComplaintsError(err instanceof Error ? err.message : "Failed to update upvote.");
+    } finally {
+      setUpvotingId(null);
+    }
+  }
 
   const profile = data?.profile;
   const flat = data?.assignment?.flat;
@@ -273,6 +403,139 @@ export default function ResidentDashboardPage() {
                   ))}
                 </div>
               )}
+            </section>
+
+            <section className="rounded-[20px] border border-slate-200 bg-white shadow-xs overflow-hidden">
+              <div className="px-5 py-4 border-b border-slate-100">
+                <div className="flex items-center gap-2">
+                  <MessageSquare className="w-4 h-4 text-[#2563EB]" />
+                  <h3 className="text-sm font-semibold text-slate-900">Post a Complaint</h3>
+                </div>
+                <p className="text-xs text-slate-500 mt-1">
+                  Share a society issue with a subject and description. Other residents can upvote it.
+                </p>
+              </div>
+
+              <form onSubmit={handlePostComplaint} className="p-5 space-y-3 border-b border-slate-100 bg-slate-50/40">
+                {complaintNotice && (
+                  <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" /> {complaintNotice}
+                  </div>
+                )}
+                {complaintsError && (
+                  <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+                    <AlertCircle className="w-4 h-4 shrink-0" /> {complaintsError}
+                  </div>
+                )}
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Subject
+                  </label>
+                  <input
+                    type="text"
+                    value={subject}
+                    onChange={(e) => setSubject(e.target.value)}
+                    maxLength={140}
+                    placeholder="e.g. Water leakage near B-wing staircase"
+                    className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-sm outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Description
+                  </label>
+                  <textarea
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    maxLength={2000}
+                    rows={3}
+                    placeholder="Describe the issue in detail..."
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100 resize-y"
+                  />
+                </div>
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={postingComplaint}
+                    className="inline-flex items-center justify-center gap-2 min-h-[40px] px-4 py-2 rounded-xl bg-[#2563EB] text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+                  >
+                    {postingComplaint ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Send className="w-4 h-4" />
+                    )}
+                    {postingComplaint ? "Posting..." : "Post Complaint"}
+                  </button>
+                </div>
+              </form>
+
+              <div className="px-5 py-4">
+                <div className="flex items-center justify-between mb-3">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    Resident Complaints
+                  </h4>
+                  <span className="text-[11px] text-slate-400">
+                    {complaints.length} post{complaints.length === 1 ? "" : "s"}
+                  </span>
+                </div>
+
+                {complaintsLoading ? (
+                  <div className="py-8 flex items-center justify-center gap-2 text-xs text-slate-500">
+                    <Loader2 className="w-4 h-4 animate-spin" /> Loading complaints...
+                  </div>
+                ) : complaints.length === 0 ? (
+                  <div className="py-8 text-center">
+                    <MessageSquare className="w-8 h-8 text-slate-300 mx-auto" />
+                    <p className="mt-2 text-sm font-medium text-slate-700">No complaints posted yet</p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Be the first to report a society issue.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {complaints.map((complaint) => (
+                      <article
+                        key={complaint.complaint_id}
+                        className="rounded-xl border border-slate-200 p-4 bg-white"
+                      >
+                        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <h5 className="text-sm font-semibold text-slate-900">
+                              {complaint.subject}
+                            </h5>
+                            <p className="mt-1 text-xs text-slate-600 leading-relaxed whitespace-pre-line">
+                              {complaint.description}
+                            </p>
+                            <p className="mt-2 text-[11px] text-slate-400">
+                              {complaint.resident_name}
+                              {complaint.flat_label ? ` · ${complaint.flat_label}` : ""} ·{" "}
+                              {formatDateTime(complaint.created_at)}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => void handleToggleUpvote(complaint.complaint_id)}
+                            disabled={upvotingId !== null}
+                            aria-pressed={complaint.upvoted_by_me}
+                            className={`inline-flex items-center justify-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-xl border text-xs font-semibold shrink-0 transition-colors disabled:opacity-60 ${
+                              complaint.upvoted_by_me
+                                ? "bg-[#2563EB] border-[#2563EB] text-white"
+                                : "bg-white border-slate-300 text-slate-700 hover:bg-slate-50"
+                            }`}
+                          >
+                            {upvotingId === complaint.complaint_id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <ThumbsUp className="w-3.5 h-3.5" />
+                            )}
+                            {complaint.upvote_count}
+                          </button>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </div>
             </section>
           </>
         ) : !error ? (

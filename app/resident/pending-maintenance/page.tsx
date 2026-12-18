@@ -11,6 +11,7 @@ import {
   Clock,
   CreditCard,
   Loader2,
+  Printer,
   Receipt,
   ShieldCheck,
   X,
@@ -21,7 +22,9 @@ import {
   formatDate,
   useResidentPortal,
   type PortalBill,
+  type PortalPayment,
 } from "@/components/resident/useResidentPortal";
+import { SOCIETY } from "@/lib/society";
 
 type MonthStatus = "Paid" | "Overdue" | "Pending" | "Verification" | "NoBill";
 type FilterStatus = "All" | MonthStatus;
@@ -182,6 +185,7 @@ export default function PendingMaintenancePage() {
   const [statusFilter, setStatusFilter] = useState<FilterStatus>("All");
   const [selectedMonthId, setSelectedMonthId] = useState("");
   const [success, setSuccess] = useState("");
+  const [receiptPayment, setReceiptPayment] = useState<PortalPayment | null>(null);
 
   const [payBill, setPayBill] = useState<PortalBill | null>(null);
   const [amount, setAmount] = useState("");
@@ -341,6 +345,11 @@ export default function PendingMaintenancePage() {
 
   const activeBill = activeMonth?.bill ?? null;
   const activeTheme = activeMonth ? getStatusTheme(activeMonth.status, false) : null;
+  const receiptBill = receiptPayment
+    ? bills.find((bill) => bill.bill_id === receiptPayment.bill_id) ?? null
+    : null;
+  const profile = data?.profile ?? null;
+  const flat = data?.assignment?.flat ?? null;
 
   return (
     <ResidentShell>
@@ -355,7 +364,11 @@ export default function PendingMaintenancePage() {
         }
       `}</style>
 
-      <div className="space-y-4 sm:space-y-6">
+      <div
+        className={`space-y-4 sm:space-y-6 ${
+          receiptPayment ? "receipt-mode" : ""
+        }`}
+      >
         {success && (
           <div className="flex items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
             <span className="flex items-start gap-2">
@@ -778,6 +791,15 @@ export default function PendingMaintenancePage() {
                                 >
                                   {payment.status}
                                 </span>
+                                {payment.status === "Approved" && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setReceiptPayment(payment)}
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-300 bg-white text-[10px] font-semibold text-slate-700 hover:bg-slate-50"
+                                  >
+                                    <Receipt className="w-3 h-3" /> Receipt
+                                  </button>
+                                )}
                               </span>
                             </div>
                           ))}
@@ -947,6 +969,150 @@ export default function PendingMaintenancePage() {
                   </button>
                 </div>
               </form>
+            </div>
+          </div>
+        )}
+
+        {receiptPayment && receiptBill && (
+          <div className="receipt-modal fixed inset-0 z-[60] flex items-start sm:items-center justify-center p-4 bg-slate-900/55 overflow-y-auto">
+            <div className="print-area receipt-doc w-full max-w-[720px] bg-white text-black border border-slate-400 shadow-xl font-[Arial,Helvetica,sans-serif]">
+              <div className="no-print flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
+                <p className="text-sm font-semibold text-slate-900">Payment Receipt</p>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
+                  >
+                    <Printer className="w-3.5 h-3.5" /> Print / Download PDF
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setReceiptPayment(null)}
+                    aria-label="Close receipt"
+                    className="text-slate-400 hover:text-slate-700"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="p-5 sm:p-8">
+                <header className="text-center">
+                  <h2 className="text-[17px] sm:text-[19px] font-bold uppercase leading-tight">
+                    {SOCIETY.name}
+                  </h2>
+                  <p className="mt-1 text-[11px] font-semibold">
+                    [ Regd. No. {SOCIETY.registrationNo} ]
+                  </p>
+                  <p className="mt-0.5 text-[10px] leading-snug">{SOCIETY.address}</p>
+                  <p className="mt-3 inline-block border border-black px-4 py-1 text-[12px] font-bold uppercase tracking-[0.14em]">
+                    Payment Receipt
+                  </p>
+                </header>
+
+                <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-x-10 gap-y-2 text-[11.5px]">
+                  <div className="flex gap-2">
+                    <span className="w-[96px] shrink-0 font-semibold">Receipt No.:</span>
+                    <span className="font-medium">
+                      RCPT-{receiptBill.bill_id}-{receiptPayment.payment_id}
+                    </span>
+                  </div>
+                  <div className="flex gap-2">
+                    <span className="w-[96px] shrink-0 font-semibold">Receipt Date:</span>
+                    <span className="font-medium">{formatDate(receiptPayment.payment_date)}</span>
+                  </div>
+                  <div className="flex gap-2">
+                    <span className="w-[96px] shrink-0 font-semibold">Received From:</span>
+                    <span className="font-medium">{profile?.name || "Resident"}</span>
+                  </div>
+                  <div className="flex gap-2">
+                    <span className="w-[96px] shrink-0 font-semibold">Flat No.:</span>
+                    <span className="font-medium">
+                      {flat ? `${flat.wing}-${flat.room_no}` : "—"}
+                    </span>
+                  </div>
+                  <div className="flex gap-2">
+                    <span className="w-[96px] shrink-0 font-semibold">Bill No.:</span>
+                    <span className="font-medium">{receiptBill.bill_id}</span>
+                  </div>
+                  <div className="flex gap-2">
+                    <span className="w-[96px] shrink-0 font-semibold">Bill Month:</span>
+                    <span className="font-medium">{receiptBill.period_label}</span>
+                  </div>
+                  <div className="flex gap-2">
+                    <span className="w-[96px] shrink-0 font-semibold">Payment Mode:</span>
+                    <span className="font-medium">{receiptPayment.payment_method}</span>
+                  </div>
+                  <div className="flex gap-2">
+                    <span className="w-[96px] shrink-0 font-semibold">Transaction ID:</span>
+                    <span className="font-medium">{receiptPayment.transaction_id || "—"}</span>
+                  </div>
+                </div>
+
+                <table className="mt-5 w-full border-collapse border border-black text-[11.5px]">
+                  <thead>
+                    <tr>
+                      <th className="border border-black px-3 py-1.5 text-left font-bold">
+                        Particulars
+                      </th>
+                      <th className="w-[150px] border border-black px-3 py-1.5 text-right font-bold">
+                        Amount Rs.
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td className="border border-black px-3 py-2">
+                        Maintenance payment received for {receiptBill.period_label}
+                      </td>
+                      <td className="border border-black px-3 py-2 text-right font-semibold tabular-nums">
+                        {Number(receiptPayment.amount).toLocaleString("en-IN", {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}
+                      </td>
+                    </tr>
+                    <tr className="font-bold">
+                      <td className="border-2 border-black px-3 py-2 text-right">
+                        Total Amount Received
+                      </td>
+                      <td className="border-2 border-black px-3 py-2 text-right text-[13px] tabular-nums">
+                        {Number(receiptPayment.amount).toLocaleString("en-IN", {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+
+                <p className="mt-3 text-[10.5px] leading-relaxed">
+                  This receipt confirms that the above maintenance payment has been approved and
+                  verified by the Society administration.
+                </p>
+
+                <div className="mt-10 flex flex-col sm:flex-row sm:items-end justify-between gap-6 text-[10.5px]">
+                  <p className="order-2 sm:order-1 font-semibold">E &amp; O.E.</p>
+                  <div className="order-1 sm:order-2 w-full sm:w-[230px]">
+                    <p className="font-semibold">For, {SOCIETY.shortName}</p>
+                    <div className="h-14 flex items-end justify-center">
+                      <img
+                        src="/treasurer.png"
+                        alt="Authorized signature"
+                        className="max-h-14 w-auto object-contain"
+                      />
+                    </div>
+                    <div className="border-t border-black pt-1 text-center font-semibold">
+                      Secretary / Treasurer
+                    </div>
+                  </div>
+                </div>
+
+                <p className="mt-4 text-center text-[9px] text-slate-600">
+                  {SOCIETY.generatedBy}
+                </p>
+              </div>
             </div>
           </div>
         )}

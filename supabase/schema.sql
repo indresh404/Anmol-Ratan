@@ -662,6 +662,39 @@ create trigger trg_sync_bill_status_after_payment_review
   for each row execute function public.sync_bill_status_after_payment_review();
 
 -- ============================================================================
+-- SUPPORTING TABLES: RESIDENT COMPLAINTS
+-- ============================================================================
+create table public.complaints (
+  complaint_id bigint generated always as identity primary key,
+  resident_id uuid not null references public.users (user_id) on delete cascade,
+  flat_id bigint references public.flats (flat_id) on delete set null,
+  subject text not null
+    constraint complaints_subject_check check (length(btrim(subject)) between 3 and 140),
+  description text not null
+    constraint complaints_description_check check (length(btrim(description)) between 5 and 2000),
+  status text not null default 'Open'
+    constraint complaints_status_check check (status in ('Open', 'In Progress', 'Resolved')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index idx_complaints_created_at on public.complaints (created_at desc);
+create index idx_complaints_resident on public.complaints (resident_id);
+
+create trigger trg_complaints_updated_at
+  before update on public.complaints
+  for each row execute function public.set_updated_at();
+
+create table public.complaint_upvotes (
+  complaint_id bigint not null references public.complaints (complaint_id) on delete cascade,
+  resident_id uuid not null references public.users (user_id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (complaint_id, resident_id)
+);
+
+create index idx_complaint_upvotes_resident on public.complaint_upvotes (resident_id);
+
+-- ============================================================================
 -- SUPPORTING TABLE: AUTH_AUDIT_LOGS
 -- ============================================================================
 create table public.auth_audit_logs (
@@ -926,6 +959,8 @@ alter table public.maintenance_charges enable row level security;
 alter table public.maintenance_bills enable row level security;
 alter table public.bill_items enable row level security;
 alter table public.payments enable row level security;
+alter table public.complaints enable row level security;
+alter table public.complaint_upvotes enable row level security;
 alter table public.auth_audit_logs enable row level security;
 
 grant usage on schema public to authenticated, service_role;
@@ -940,10 +975,13 @@ grant select on public.maintenance_charges to authenticated;
 grant select on public.maintenance_bills to authenticated;
 grant select on public.bill_items to authenticated;
 grant select on public.payments to authenticated;
+grant select on public.complaints to authenticated;
+grant select on public.complaint_upvotes to authenticated;
 grant select on public.auth_audit_logs to authenticated;
 revoke all on public.users, public.resident_details, public.flats,
   public.flat_assignments, public.maintenance_charges, public.maintenance_bills,
-  public.bill_items, public.payments, public.auth_audit_logs
+  public.bill_items, public.payments, public.complaints, public.complaint_upvotes,
+  public.auth_audit_logs
   from anon;
 
 -- users
@@ -1004,6 +1042,15 @@ create policy "Residents read own payments or admin reads all"
   on public.payments for select to authenticated
   using (resident_id = auth.uid() or public.is_admin());
 
+-- complaints: authenticated users can read the community board
+create policy "Authenticated users read complaints"
+  on public.complaints for select to authenticated
+  using (true);
+
+create policy "Authenticated users read complaint upvotes"
+  on public.complaint_upvotes for select to authenticated
+  using (true);
+
 -- audit logs: only active Super Admin reads
 create policy "Super admins read auth audit logs"
   on public.auth_audit_logs for select to authenticated
@@ -1018,6 +1065,8 @@ grant select, insert, update, delete on public.maintenance_charges to service_ro
 grant select, insert, update, delete on public.maintenance_bills to service_role;
 grant select, insert, update, delete on public.bill_items to service_role;
 grant select, insert, update, delete on public.payments to service_role;
+grant select, insert, update, delete on public.complaints to service_role;
+grant select, insert, update, delete on public.complaint_upvotes to service_role;
 grant select, insert, update, delete on public.auth_audit_logs to service_role;
 grant usage, select on all sequences in schema public to service_role;
 

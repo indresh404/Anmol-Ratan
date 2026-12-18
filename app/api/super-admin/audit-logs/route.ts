@@ -76,7 +76,7 @@ function moduleFor(eventType: string): string {
     return 'Flats & Assignments';
   }
   if (eventType.startsWith('CHARGE_')) return 'Maintenance Charges';
-  if (eventType.startsWith('BILLS_')) return 'Billing';
+  if (eventType.startsWith('BILL')) return 'Billing';
   if (eventType.startsWith('PAYMENT_')) return 'Payments';
   return 'Authentication';
 }
@@ -215,6 +215,15 @@ export async function GET() {
         targetName = `Billing period ${period}`;
         targetDetail = `${generated} bill${generated === 1 ? '' : 's'} generated`;
         description = `${actorName} generated ${generated} monthly maintenance bill${generated === 1 ? '' : 's'} for ${period}.`;
+      } else if (eventType.startsWith('BILL_')) {
+        const flatName = typeof metadata.flatName === 'string' ? metadata.flatName : '';
+        const period = typeof metadata.period === 'string' ? metadata.period : '';
+        const amount = Number(metadata.totalAmount || 0);
+        targetName = flatName ? `Flat ${flatName}` : `Bill #${targetId}`;
+        targetDetail = [period, amount ? `₹${amount.toLocaleString('en-IN')}` : '']
+          .filter(Boolean)
+          .join(' · ');
+        description = `${actorName} updated the bill${flatName ? ` for Flat ${flatName}` : ''}${period ? ` (${period})` : ''}${amount ? ` to ₹${amount.toLocaleString('en-IN')}` : ''}.`;
       } else if (eventType.startsWith('PAYMENT_')) {
         const payment = payments.get(targetId);
         const residentName = payment ? userName(payment.resident_id) || 'Resident' : 'Resident';

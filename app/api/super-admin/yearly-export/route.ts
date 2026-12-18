@@ -62,9 +62,9 @@ export async function GET(request: NextRequest) {
         .in('billing_year', [startYear, endYear]),
       admin
         .from('payments')
-        .select('payment_id, bill_id, amount, payment_mode, verification_status, paid_at, created_at')
-        .eq('verification_status', 'Approved')
-        .order('paid_at', { ascending: false }),
+        .select('payment_id, bill_id, amount, payment_method, status, payment_date, submitted_at')
+        .eq('status', 'Approved')
+        .order('submitted_at', { ascending: false }),
     ]);
 
     for (const res of [flatsRes, assignmentsRes, usersRes, billsRes, paymentsRes]) {
@@ -88,8 +88,8 @@ export async function GET(request: NextRequest) {
       if (!latestPaymentByBill.has(key)) {
         latestPaymentByBill.set(key, {
           amount: Number(p.amount ?? 0),
-          payment_mode: p.payment_mode ?? 'Transfer',
-          paid_at: p.paid_at || p.created_at,
+          payment_mode: p.payment_method ?? 'Transfer',
+          paid_at: p.payment_date || p.submitted_at,
         });
       }
     }

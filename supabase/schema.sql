@@ -705,12 +705,15 @@ create index idx_auth_audit_logs_target_email on public.auth_audit_logs (lower(t
 insert into public.maintenance_charges
   (charge_name, charge_type, calculation_type, rate, is_active, effective_from)
 values
-  ('Sink Fund', 'Common', 'Fixed_Per_Flat', 300.00, true, current_date),
-  ('Electricity Fund', 'Common', 'Fixed_Per_Flat', 400.00, true, current_date),
-  ('Security Fund', 'Common', 'Fixed_Per_Flat', 200.00, true, current_date),
-  ('BHK Maintenance', 'Dependent', 'Per_BHK', 500.00, true, current_date),
-  ('Two-Wheeler', 'Dependent', 'Per_Vehicle', 100.00, true, current_date),
-  ('Four-Wheeler', 'Dependent', 'Per_Vehicle', 500.00, true, current_date);
+  ('Repair Fund', 'Common', 'Fixed_Per_Flat', 390.00, true, current_date),
+  ('Sinking Fund', 'Common', 'Fixed_Per_Flat', 130.00, true, current_date),
+  ('Cultural Fund', 'Common', 'Fixed_Per_Flat', 100.00, true, current_date),
+  ('Maintenance Charges', 'Common', 'Fixed_Per_Flat', 1060.00, true, current_date),
+  ('Parking Charges', 'Common', 'Fixed_Per_Flat', 0.00, true, current_date),
+  ('Insurance Charges', 'Common', 'Fixed_Per_Flat', 0.00, true, current_date),
+  ('Non Occupancy Charges', 'Common', 'Fixed_Per_Flat', 0.00, true, current_date),
+  ('Water Charges', 'Common', 'Fixed_Per_Flat', 120.00, true, current_date),
+  ('Other Charges', 'Common', 'Fixed_Per_Flat', 0.00, true, current_date);
 
 -- ============================================================================
 -- TRANSACTIONAL BUSINESS FUNCTIONS

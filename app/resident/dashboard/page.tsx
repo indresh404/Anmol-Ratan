@@ -1,411 +1,286 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  ArrowBigUp,
+  AlertCircle,
   ArrowUpRight,
-  Building2,
+  CalendarDays,
+  CheckCircle2,
+  Clock3,
+  CreditCard,
+  Loader2,
   Receipt,
-  Clock,
-  Flame,
+  RefreshCw,
+  Wallet,
 } from "lucide-react";
-import ResidentShell, {
-  getResidentSession,
-} from "@/components/resident/ResidentShell";
+import ResidentShell from "@/components/resident/ResidentShell";
 import {
-  CURRENT_MAINTENANCE_BILLS,
-  INITIAL_COMPLAINTS,
-  PENDING_MAINTENANCE_BILLS,
-  type ResidentComplaint,
-  type ResidentProfile,
-} from "@/components/resident/types";
+  formatCurrency,
+  formatDate,
+  useResidentPortal,
+} from "@/components/resident/useResidentPortal";
+
+function StatusPill({ status }: { status: string }) {
+  const style =
+    status === "Paid"
+      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+      : status === "Partially Paid"
+        ? "bg-amber-50 text-amber-700 border-amber-200"
+        : status === "Pending Verification"
+          ? "bg-blue-50 text-blue-700 border-blue-200"
+          : "bg-red-50 text-red-700 border-red-200";
+  return (
+    <span className={`inline-flex items-center px-2.5 py-1 rounded-full border text-[11px] font-semibold ${style}`}>
+      {status}
+    </span>
+  );
+}
 
 export default function ResidentDashboardPage() {
-  const [resident, setResident] = useState<ResidentProfile | null>(null);
-  const [complaints, setComplaints] =
-    useState<ResidentComplaint[]>(INITIAL_COMPLAINTS);
-  const [animatingUpvoteId, setAnimatingUpvoteId] = useState<string | null>(
-    null
-  );
-  const [burstUpvoteId, setBurstUpvoteId] = useState<string | null>(null);
+  const { data, loading, refreshing, error, reload, refresh } = useResidentPortal();
 
-  useEffect(() => {
-    setResident(getResidentSession());
-  }, []);
-
-  const handleToggleUpvote = (id: string) => {
-    const target = complaints.find((c) => c.id === id);
-    const willUpvote = target ? !target.upvotedByMe : true;
-
-    setAnimatingUpvoteId(id);
-    if (willUpvote) {
-      setBurstUpvoteId(id);
-    }
-
-    setComplaints((prev) =>
-      prev.map((c) => {
-        if (c.id !== id) return c;
-        const nextUpvoted = !c.upvotedByMe;
-        return {
-          ...c,
-          upvotedByMe: nextUpvoted,
-          upvotes: nextUpvoted ? c.upvotes + 1 : c.upvotes - 1,
-        };
-      })
-    );
-
-    setTimeout(() => {
-      setAnimatingUpvoteId((prev) => (prev === id ? null : prev));
-    }, 360);
-
-    if (willUpvote) {
-      setTimeout(() => {
-        setBurstUpvoteId((prev) => (prev === id ? null : prev));
-      }, 650);
-    }
-  };
-
-  const sortedComplaints = [...complaints].sort((a, b) => b.upvotes - a.upvotes);
-  const currentDueBill = CURRENT_MAINTENANCE_BILLS.find(
-    (b) => b.status !== "Paid"
-  );
-  const totalPendingAmount = PENDING_MAINTENANCE_BILLS.reduce(
-    (sum, b) => sum + b.amount,
-    0
-  );
+  const profile = data?.profile;
+  const flat = data?.assignment?.flat;
+  const latestBill = data?.bills[0] ?? null;
+  const pendingBills = (data?.bills ?? []).filter((bill) => bill.outstanding_amount > 0.001);
 
   return (
     <ResidentShell>
-      <style jsx global>{`
-        @keyframes fadeSlideUp {
-          from {
-            opacity: 0;
-            transform: translateY(10px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-
-        @keyframes upvoteArrowSpring {
-          0% {
-            transform: translateY(0) scale(1);
-          }
-          35% {
-            transform: translateY(-5px) scale(1.22);
-          }
-          70% {
-            transform: translateY(1px) scale(0.95);
-          }
-          100% {
-            transform: translateY(0) scale(1);
-          }
-        }
-
-        @keyframes floatPlusOne {
-          0% {
-            opacity: 0;
-            transform: translate(-50%, 2px) scale(0.8);
-          }
-          25% {
-            opacity: 1;
-            transform: translate(-50%, -8px) scale(1);
-          }
-          100% {
-            opacity: 0;
-            transform: translate(-50%, -22px) scale(0.95);
-          }
-        }
-
-        @keyframes countPop {
-          0% {
-            opacity: 0.4;
-            transform: translateY(4px);
-          }
-          100% {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-
-        .animate-upvote-arrow {
-          animation: upvoteArrowSpring 360ms cubic-bezier(0.34, 1.56, 0.64, 1);
-        }
-
-        .animate-float-plus {
-          animation: floatPlusOne 650ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-        }
-
-        .animate-count-pop {
-          animation: countPop 220ms cubic-bezier(0.22, 1, 0.36, 1);
-        }
-      `}</style>
-
-      <div className="space-y-5 sm:space-y-6">
-        {/* Welcome Bento Header Card */}
-        <section
-          style={{
-            animation: "fadeSlideUp 280ms cubic-bezier(0.22, 1, 0.36, 1)",
-          }}
-          className="bg-[var(--bg-surface)] rounded-[22px] border border-[var(--border-subtle)] p-5 sm:p-6 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-        >
-          <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-11 h-11 rounded-2xl bg-[var(--accent-primary)]/10 border border-[var(--accent-primary)]/20 text-[var(--accent-primary)] flex items-center justify-center shrink-0">
-              <Building2 className="w-5 h-5" strokeWidth={1.85} />
-            </div>
-            <div className="min-w-0">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--accent-primary)]">
-                Resident Overview
-              </p>
-              <h1 className="text-lg sm:text-xl font-semibold tracking-[-0.02em] text-[var(--text-primary)] mt-0.5 truncate">
-                {resident?.name ?? "Resident"}
-              </h1>
-              {resident && (
-                <p className="text-xs text-[var(--text-secondary)] mt-0.5 tabular-nums truncate">
-                  Wing {resident.wing} · Flat {resident.flatNumber} ·{" "}
-                  {resident.phone}
-                </p>
-              )}
-            </div>
+      <div className="space-y-5 sm:space-y-6 text-slate-900">
+        <section className="bg-white rounded-[20px] border border-slate-200 p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <p className="text-xs font-medium uppercase tracking-wider text-[#2563EB]">Resident Portal</p>
+            <h1 className="mt-1 text-xl sm:text-2xl font-semibold tracking-[-0.03em]">
+              Welcome{profile?.name ? `, ${profile.name}` : ""}
+            </h1>
+            <p className="mt-1 text-sm text-slate-600">
+              {flat
+                ? `Wing ${flat.wing} · Flat ${flat.room_no} · ${flat.bhk} BHK`
+                : data
+                  ? "Your flat assignment is pending approval."
+                  : "View your maintenance bills and payment status."}
+            </p>
           </div>
-
-          {resident && (
-            <div className="inline-flex items-center gap-2 self-start sm:self-center px-3 py-1.5 rounded-full bg-[var(--bg-primary)] border border-[var(--border-subtle)] text-xs font-medium text-[var(--text-secondary)] tabular-nums shrink-0">
-              <span
-                aria-hidden="true"
-                className="w-1.5 h-1.5 rounded-full bg-[var(--accent-primary)]"
-              />
-              <span>
-                Unit {resident.wing}-{resident.flatNumber}
-              </span>
-            </div>
-          )}
+          <button
+            type="button"
+            onClick={() => void refresh()}
+            disabled={loading || refreshing}
+            className="inline-flex items-center justify-center gap-2 min-h-[40px] px-4 py-2 rounded-xl border border-slate-300 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60 shrink-0"
+          >
+            <RefreshCw className={`w-4 h-4 ${refreshing ? "animate-spin" : ""}`} />
+            {refreshing ? "Refreshing..." : "Refresh"}
+          </button>
         </section>
 
-        {/* Summary Metric Cards (Bento Grid) */}
-        <section
-          style={{
-            animation: "fadeSlideUp 340ms cubic-bezier(0.22, 1, 0.36, 1)",
-          }}
-          className="grid grid-cols-1 sm:grid-cols-2 gap-4"
-        >
-          {/* Current Maintenance Card */}
-          <Link
-            href="/resident/current-maintenance"
-            className="group bg-[var(--bg-surface)] rounded-[20px] border border-[var(--border-subtle)] hover:border-[var(--accent-primary)]/40 p-5 flex flex-col justify-between shadow-2xs hover:shadow-sm hover:-translate-y-0.5 active:scale-[0.99] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-xs font-medium text-[var(--text-secondary)]">
-                  Current Maintenance
-                </p>
-                <p className="text-2xl sm:text-[26px] font-semibold tracking-[-0.025em] text-[var(--text-primary)] mt-1.5 tabular-nums">
-                  ₹
-                  {currentDueBill
-                    ? currentDueBill.amount.toLocaleString("en-IN")
-                    : "0"}
-                </p>
-                <p className="text-xs text-[var(--text-secondary)] mt-1 tabular-nums">
-                  {currentDueBill
-                    ? `Due by ${currentDueBill.dueDate}`
-                    : "All current bills paid"}
-                </p>
-              </div>
-
-              <div className="w-9 h-9 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-subtle)] text-[var(--text-secondary)] group-hover:text-[var(--accent-primary)] group-hover:border-[var(--accent-primary)]/30 flex items-center justify-center transition-colors shrink-0">
-                <Receipt className="w-4 h-4" strokeWidth={1.85} />
-              </div>
-            </div>
-
-            <div className="mt-5 pt-3 border-t border-[var(--border-subtle)]/70 flex items-center justify-between text-xs font-semibold text-[var(--accent-primary)]">
-              <span>View Statement</span>
-              <ArrowUpRight
-                className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
-                strokeWidth={2}
-              />
-            </div>
-          </Link>
-
-          {/* Pending Maintenance Card */}
-          <Link
-            href="/resident/pending-maintenance"
-            className="group bg-[var(--bg-surface)] rounded-[20px] border border-[var(--border-subtle)] hover:border-[var(--accent-primary)]/40 p-5 flex flex-col justify-between shadow-2xs hover:shadow-sm hover:-translate-y-0.5 active:scale-[0.99] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-xs font-medium text-[var(--text-secondary)]">
-                  Pending Maintenance
-                </p>
-                <p className="text-2xl sm:text-[26px] font-semibold tracking-[-0.025em] text-[var(--text-primary)] mt-1.5 tabular-nums">
-                  ₹{totalPendingAmount.toLocaleString("en-IN")}
-                </p>
-                <p className="text-xs text-[var(--text-secondary)] mt-1 tabular-nums">
-                  {PENDING_MAINTENANCE_BILLS.length} pending{" "}
-                  {PENDING_MAINTENANCE_BILLS.length === 1 ? "bill" : "bills"}
-                </p>
-              </div>
-
-              <div className="w-9 h-9 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-subtle)] text-[var(--text-secondary)] group-hover:text-[var(--accent-primary)] group-hover:border-[var(--accent-primary)]/30 flex items-center justify-center transition-colors shrink-0">
-                <Clock className="w-4 h-4" strokeWidth={1.85} />
-              </div>
-            </div>
-
-            <div className="mt-5 pt-3 border-t border-[var(--border-subtle)]/70 flex items-center justify-between text-xs font-semibold text-[var(--accent-primary)]">
-              <span>Inspect &amp; Pay</span>
-              <ArrowUpRight
-                className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
-                strokeWidth={2}
-              />
-            </div>
-          </Link>
-        </section>
-
-        {/* Resident Complaints Feed (Sorted by Most Upvoted) */}
-        <section
-          style={{
-            animation: "fadeSlideUp 400ms cubic-bezier(0.22, 1, 0.36, 1)",
-          }}
-          className="space-y-3.5"
-        >
-          <div className="flex items-center justify-between px-1">
-            <div className="flex items-center gap-2">
-              <h2 className="text-[15px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
-                Community Issues
-              </h2>
-              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)] tabular-nums">
-                {sortedComplaints.length}
-              </span>
-            </div>
-
-            <span className="inline-flex items-center gap-1 text-xs text-[var(--text-secondary)]">
-              <Flame className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
-              <span>Top voted</span>
+        {error && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
+            <span className="flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+              {error}
             </span>
+            <button
+              type="button"
+              onClick={() => void reload()}
+              className="self-start sm:self-auto px-3 py-1.5 rounded-lg border border-red-300 bg-white text-xs font-semibold hover:bg-red-50"
+            >
+              Try again
+            </button>
           </div>
+        )}
 
-          <div className="space-y-3.5">
-            {sortedComplaints.map((item, idx) => {
-              const initials = item.authorName
-                .split(" ")
-                .map((n) => n[0])
-                .join("")
-                .slice(0, 2)
-                .toUpperCase();
+        {loading && !data ? (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="h-28 rounded-[20px] border border-slate-200 bg-white animate-pulse" />
+              <div className="h-28 rounded-[20px] border border-slate-200 bg-white animate-pulse" />
+              <div className="h-28 rounded-[20px] border border-slate-200 bg-white animate-pulse" />
+            </div>
+            <div className="h-64 rounded-[20px] border border-slate-200 bg-white animate-pulse" />
+          </div>
+        ) : data ? (
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="bg-white rounded-[20px] border border-slate-200 p-5 shadow-xs flex items-center gap-3">
+                <div className="w-11 h-11 rounded-xl bg-red-50 text-red-600 flex items-center justify-center shrink-0">
+                  <Wallet className="w-5 h-5" />
+                </div>
+                <div>
+                  <p className="text-xs text-slate-500">Total Outstanding</p>
+                  <p className="text-xl font-semibold tracking-tight text-slate-900">
+                    {formatCurrency(data.summary.totalOutstanding)}
+                  </p>
+                  <p className="text-[11px] text-slate-400">
+                    {pendingBills.length} unpaid bill{pendingBills.length === 1 ? "" : "s"}
+                  </p>
+                </div>
+              </div>
+              <div className="bg-white rounded-[20px] border border-slate-200 p-5 shadow-xs flex items-center gap-3">
+                <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                  <CheckCircle2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <p className="text-xs text-slate-500">Approved Payments</p>
+                  <p className="text-xl font-semibold tracking-tight text-slate-900">
+                    {formatCurrency(data.summary.totalPaid)}
+                  </p>
+                  <p className="text-[11px] text-slate-400">Verified by the Society</p>
+                </div>
+              </div>
+              <div className="bg-white rounded-[20px] border border-slate-200 p-5 shadow-xs flex items-center gap-3">
+                <div className="w-11 h-11 rounded-xl bg-blue-50 text-[#2563EB] flex items-center justify-center shrink-0">
+                  <Receipt className="w-5 h-5" />
+                </div>
+                <div>
+                  <p className="text-xs text-slate-500">Total Bills</p>
+                  <p className="text-xl font-semibold tracking-tight text-slate-900">
+                    {data.summary.totalBills}
+                  </p>
+                  <p className="text-[11px] text-slate-400">
+                    {data.summary.previousArrears > 0
+                      ? `Previous arrears ${formatCurrency(data.summary.previousArrears)}`
+                      : "No previous arrears"}
+                  </p>
+                </div>
+              </div>
+            </div>
 
-              const isAnimating = animatingUpvoteId === item.id;
-              const isBursting = burstUpvoteId === item.id;
+            <section className="rounded-[20px] border border-slate-200 bg-white shadow-xs overflow-hidden">
+              <div className="p-5 sm:p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                <div>
+                  <p className="text-xs font-medium text-slate-500">Latest Maintenance Bill</p>
+                  <h2 className="mt-1 text-lg sm:text-xl font-semibold tracking-[-0.02em]">
+                    {latestBill ? latestBill.period_label : "No bills generated yet"}
+                  </h2>
+                  {latestBill && (
+                    <p className="mt-1 text-xs text-slate-500">
+                      Bill {latestBill.bill_number} · Due {formatDate(latestBill.due_date)}
+                    </p>
+                  )}
+                </div>
+                {latestBill && <StatusPill status={latestBill.payment_status} />}
+              </div>
 
-              return (
-                <article
-                  key={item.id}
-                  className="bg-[var(--bg-surface)] rounded-[20px] border border-[var(--border-subtle)] hover:border-[var(--text-secondary)]/25 p-4 sm:p-5 space-y-3.5 shadow-2xs transition-all duration-200"
+              {latestBill ? (
+                <div className="p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-3 gap-5">
+                  <div className="lg:col-span-2 grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div className="rounded-xl border border-slate-200 p-3">
+                      <p className="text-[11px] text-slate-500">Current Bill</p>
+                      <p className="mt-1 text-base font-semibold">{formatCurrency(latestBill.total_amount)}</p>
+                    </div>
+                    <div className="rounded-xl border border-slate-200 p-3">
+                      <p className="text-[11px] text-slate-500">Previous Arrears</p>
+                      <p className="mt-1 text-base font-semibold">{formatCurrency(latestBill.previous_arrears)}</p>
+                    </div>
+                    <div className="rounded-xl border border-slate-200 p-3">
+                      <p className="text-[11px] text-slate-500">Amount Paid</p>
+                      <p className="mt-1 text-base font-semibold text-emerald-700">
+                        {formatCurrency(latestBill.paid_amount)}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-slate-200 p-3">
+                      <p className="text-[11px] text-slate-500">Remaining</p>
+                      <p className="mt-1 text-base font-semibold text-red-600">
+                        {formatCurrency(latestBill.outstanding_amount)}
+                      </p>
+                    </div>
+                    <div className="col-span-2 sm:col-span-4 flex flex-wrap items-center gap-3 text-xs text-slate-600">
+                      <span className="inline-flex items-center gap-1.5">
+                        <CalendarDays className="w-3.5 h-3.5 text-slate-400" />
+                        Due {formatDate(latestBill.due_date)}
+                      </span>
+                      {latestBill.total_due > 0 && (
+                        <span className="font-semibold text-slate-900">
+                          Total amount due: {formatCurrency(latestBill.total_due)}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex flex-col justify-center gap-2.5">
+                    <Link
+                      href="/resident/current-maintenance"
+                      className="inline-flex items-center justify-center gap-2 min-h-[42px] px-4 rounded-xl bg-[#2563EB] text-sm font-semibold text-white hover:bg-blue-700"
+                    >
+                      View Current Bill <ArrowUpRight className="w-4 h-4" />
+                    </Link>
+                    {latestBill.outstanding_amount > 0 &&
+                      latestBill.display_status !== "Pending Verification" && (
+                        <Link
+                          href="/resident/pending-maintenance"
+                          className="inline-flex items-center justify-center gap-2 min-h-[42px] px-4 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                        >
+                          <CreditCard className="w-4 h-4" /> Pay Outstanding
+                        </Link>
+                      )}
+                    {latestBill.display_status === "Pending Verification" && (
+                      <p className="text-xs text-blue-700 bg-blue-50 border border-blue-200 rounded-xl px-3 py-2 text-center">
+                        Payment submitted and awaiting verification.
+                      </p>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="p-8 text-center">
+                  <Receipt className="w-9 h-9 text-slate-300 mx-auto" />
+                  <p className="mt-2 text-sm font-medium text-slate-700">
+                    No maintenance bills generated yet
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Your bills will appear here once generated by the Super Admin.
+                  </p>
+                </div>
+              )}
+            </section>
+
+            <section className="rounded-[20px] border border-slate-200 bg-white shadow-xs overflow-hidden">
+              <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-900">Pending Maintenance</h3>
+                  <p className="text-xs text-slate-500 mt-0.5">All bills with an outstanding balance.</p>
+                </div>
+                <Link
+                  href="/resident/pending-maintenance"
+                  className="text-xs font-semibold text-[#2563EB] inline-flex items-center gap-1 hover:underline"
                 >
-                  {/* Author Header */}
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-9 h-9 rounded-full bg-[var(--bg-primary)] border border-[var(--border-subtle)] text-[11px] font-semibold text-[var(--text-primary)] flex items-center justify-center shrink-0">
-                        {initials}
+                  View all <ArrowUpRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+              {pendingBills.length === 0 ? (
+                <div className="p-8 text-center">
+                  <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto" />
+                  <p className="mt-2 text-sm font-medium text-slate-800">No pending dues</p>
+                  <p className="mt-1 text-xs text-slate-500">All your bills are fully paid.</p>
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {pendingBills.map((bill) => (
+                    <div
+                      key={bill.bill_id}
+                      className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                    >
+                      <div>
+                        <p className="text-sm font-semibold text-slate-900">{bill.period_label}</p>
+                        <p className="text-xs text-slate-500">
+                          Bill {bill.bill_number} · Due {formatDate(bill.due_date)}
+                        </p>
                       </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <p className="text-sm font-semibold text-[var(--text-primary)] truncate">
-                            {item.authorName}
-                          </p>
-                          {idx === 0 && item.upvotes > 0 && (
-                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[var(--accent-primary)]/10 text-[var(--accent-primary)] border border-[var(--accent-primary)]/20 shrink-0">
-                              #1 Priority
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-[11px] text-[var(--text-secondary)] tabular-nums mt-0.5">
-                          Wing {item.wing} · Flat {item.flatNumber} ·{" "}
-                          {item.createdAt}
+                      <div className="flex items-center gap-3">
+                        <StatusPill status={bill.payment_status} />
+                        <p className="text-sm font-semibold text-red-600">
+                          {formatCurrency(bill.outstanding_amount)}
                         </p>
                       </div>
                     </div>
-
-                    <span className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-[var(--bg-primary)] border border-[var(--border-subtle)] text-[var(--text-secondary)] shrink-0">
-                      {item.category}
-                    </span>
-                  </div>
-
-                  {/* Complaint Content */}
-                  <div className="space-y-1.5">
-                    <h3 className="text-[15px] font-semibold tracking-[-0.015em] text-[var(--text-primary)] leading-snug">
-                      {item.title}
-                    </h3>
-                    <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
-                      {item.message}
-                    </p>
-                  </div>
-
-                  {/* Optional Complaint Image */}
-                  {item.imageUrl && (
-                    <div className="overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-primary)]">
-                      <img
-                        src={item.imageUrl}
-                        alt={item.title}
-                        className="w-full h-48 sm:h-56 object-cover hover:scale-[1.015] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
-                        loading="lazy"
-                      />
-                    </div>
-                  )}
-
-                  {/* Interactive Upvote Pill with Spring Animation & +1 Burst */}
-                  <div className="pt-1 flex items-center justify-between">
-                    <div className="relative inline-flex items-center">
-                      {/* Floating +1 Burst Micro-Badge */}
-                      {isBursting && (
-                        <span
-                          aria-hidden="true"
-                          className="animate-float-plus pointer-events-none absolute left-1/2 -top-1 text-[11px] font-bold text-[var(--accent-primary)] select-none"
-                        >
-                          +1
-                        </span>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => handleToggleUpvote(item.id)}
-                        aria-pressed={item.upvotedByMe}
-                        className={`group/btn inline-flex items-center gap-2 min-h-[36px] px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.92] cursor-pointer select-none tabular-nums ${
-                          item.upvotedByMe
-                            ? "bg-[var(--accent-primary)] text-white border-[var(--accent-primary)] shadow-[0_4px_14px_-3px_var(--accent-primary)]"
-                            : "bg-[var(--bg-primary)]/80 text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)] hover:border-[var(--text-secondary)]/35 hover:bg-[var(--bg-primary)]"
-                        }`}
-                      >
-                        <ArrowBigUp
-                          className={`w-4 h-4 transition-transform duration-200 ${
-                            item.upvotedByMe
-                              ? "fill-current"
-                              : "group-hover/btn:-translate-y-0.5"
-                          } ${isAnimating ? "animate-upvote-arrow" : ""}`}
-                          strokeWidth={2}
-                        />
-                        <span>{item.upvotedByMe ? "Upvoted" : "Upvote"}</span>
-                        <span
-                          className={`h-3.5 w-[1px] ${
-                            item.upvotedByMe
-                              ? "bg-white/30"
-                              : "bg-[var(--border-subtle)]"
-                          }`}
-                        />
-                        <span
-                          key={item.upvotes}
-                          className="animate-count-pop inline-block font-bold"
-                        >
-                          {item.upvotes}
-                        </span>
-                      </button>
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
+                  ))}
+                </div>
+              )}
+            </section>
+          </>
+        ) : !error ? (
+          <div className="rounded-[20px] border border-slate-200 bg-white p-10 text-center shadow-xs">
+            <Loader2 className="w-6 h-6 animate-spin text-slate-400 mx-auto" />
+            <p className="mt-2 text-sm text-slate-500">Loading resident dashboard...</p>
           </div>
-        </section>
+        ) : null}
       </div>
     </ResidentShell>
   );

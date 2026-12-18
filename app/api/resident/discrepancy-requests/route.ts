@@ -5,9 +5,48 @@ import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 
 const createSchema = z.object({
   category: z.string().trim().min(2, 'Category is required').max(80),
-  description: z.string().trim().min(5, 'Please describe your request').max(1000),
+  description: z.string().trim().min(5, 'Please describe your problem').max(1000),
   related_ref: z.string().trim().max(100).optional(),
 });
+
+export async function GET(req: NextRequest) {
+  try {
+    const auth = req.headers.get('authorization');
+    const token = auth?.startsWith('Bearer ') ? auth.slice(7).trim() : null;
+    if (!token) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const authUser = await verifySupabaseAccessToken(token);
+    if (!authUser) {
+      return NextResponse.json({ error: 'Invalid or expired session' }, { status: 401 });
+    }
+
+    const supabase = getSupabaseAdminClient();
+    const { data, error } = await supabase
+      .from('posts')
+      .select('id, request_code, title, category, related_ref, description, status, created_at, updated_at')
+      .eq('post_type', 'PROBLEM')
+      .eq('created_by', authUser.id)
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+
+    const requests = (data || []).map((r) => ({
+      ...r,
+      status: r.status === 'RESOLVED' ? 'RESOLVED' : 'UNDER_REVIEW',
+    }));
+
+    return NextResponse.json({ requests }, { headers: { 'Cache-Control': 'no-store' } });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : 'Failed to load problems' },
+      { status: 500 }
+    );
+  }
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -33,7 +72,6 @@ export async function POST(req: NextRequest) {
 
     const supabase = getSupabaseAdminClient();
 
-    // Resolve resident's approved flat from flat_assignments
     const { data: assign } = await supabase
       .from('flat_assignments')
       .select('flat_id')
@@ -43,20 +81,19 @@ export async function POST(req: NextRequest) {
       .limit(1)
       .maybeSingle();
 
-    const requestCode = `REQ-${String(Date.now()).slice(-5)}`;
-
     const { data, error } = await supabase
-      .from('discrepancy_requests')
+      .from('posts')
       .insert({
-        request_code: requestCode,
-        resident_id: authUser.id,
-        flat_id: assign?.flat_id ?? null,
+        post_type: 'PROBLEM',
+        title: parsed.data.category,
         category: parsed.data.category,
         related_ref: parsed.data.related_ref || null,
         description: parsed.data.description,
-        status: 'OPEN',
+        created_by: authUser.id,
+        flat_id: assign?.flat_id ?? null,
+        status: 'UNDER_REVIEW',
       })
-      .select('id, request_code, status')
+      .select('id, status')
       .single();
 
     if (error) {
@@ -66,7 +103,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, request: data });
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Failed to submit request' },
+      { error: err instanceof Error ? err.message : 'Failed to submit problem' },
       { status: 500 }
     );
   }

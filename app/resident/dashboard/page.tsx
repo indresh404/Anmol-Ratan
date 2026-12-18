@@ -15,23 +15,74 @@ import ResidentShell, {
 } from "@/components/resident/ResidentShell";
 import {
   CURRENT_MAINTENANCE_BILLS,
-  INITIAL_COMPLAINTS,
   PENDING_MAINTENANCE_BILLS,
   type ResidentComplaint,
   type ResidentProfile,
 } from "@/components/resident/types";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 export default function ResidentDashboardPage() {
   const [resident, setResident] = useState<ResidentProfile | null>(null);
-  const [complaints, setComplaints] =
-    useState<ResidentComplaint[]>(INITIAL_COMPLAINTS);
+  const [complaints, setComplaints] = useState<
+    (ResidentComplaint & { status?: "UNDER_REVIEW" | "RESOLVED" })[]
+  >([]);
   const [animatingUpvoteId, setAnimatingUpvoteId] = useState<string | null>(
     null
   );
   const [burstUpvoteId, setBurstUpvoteId] = useState<string | null>(null);
 
   useEffect(() => {
-    setResident(getResidentSession());
+    let active = true;
+    (async () => {
+      try {
+        const sessionProfile = getResidentSession();
+        const supabase = getSupabaseBrowserClient();
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        if (active) setResident(sessionProfile);
+        const token = session?.access_token;
+        if (!token) return;
+
+        const res = await fetch("/api/resident/discrepancy-requests", {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: "no-store",
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!active || !Array.isArray(data?.requests)) return;
+
+        const mapped = data.requests.map(
+          (r: {
+            id: string;
+            title?: string;
+            category?: string;
+            description?: string;
+            status?: string;
+            created_at?: string;
+          }) => ({
+            id: r.id,
+            authorName: sessionProfile?.name || "You",
+            wing: sessionProfile?.wing || "—",
+            flatNumber: sessionProfile?.flatNumber || "—",
+            category: r.category || "General",
+            title: r.title || r.category || "Problem",
+            message: r.description || "",
+            createdAt: String(r.created_at || "").slice(0, 10),
+            upvotes: 0,
+            upvotedByMe: false,
+            status: r.status === "RESOLVED" ? "RESOLVED" : "UNDER_REVIEW",
+          })
+        );
+        setComplaints(mapped);
+      } catch {
+        // Keep empty state on fetch error
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleToggleUpvote = (id: string) => {
@@ -326,9 +377,20 @@ export default function ResidentDashboardPage() {
                       </div>
                     </div>
 
-                    <span className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-[var(--bg-primary)] border border-[var(--border-subtle)] text-[var(--text-secondary)] shrink-0">
-                      {item.category}
-                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span
+                        className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border ${
+                          item.status === "RESOLVED"
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : "bg-amber-50 text-amber-700 border-amber-200"
+                        }`}
+                      >
+                        {item.status === "RESOLVED" ? "Solved" : "Under Review"}
+                      </span>
+                      <span className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-[var(--bg-primary)] border border-[var(--border-subtle)] text-[var(--text-secondary)]">
+                        {item.category}
+                      </span>
+                    </div>
                   </div>
 
                   {/* Complaint Content */}

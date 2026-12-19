@@ -20,7 +20,11 @@ import {
 } from 'lucide-react';
 import { PageHeader } from '@/components/super-admin/PageHeader';
 import { StatusBadge } from '@/components/super-admin/StatusBadge';
-import { formatINR } from '@/lib/super-admin/money';
+import {
+  calculateMaintenanceChargeAmount,
+  formatINR,
+  rupeesToPaise,
+} from '@/lib/super-admin/money';
 import { MONTH_NAMES, SOCIETY } from '@/lib/society';
 
 interface BillItem {
@@ -37,6 +41,9 @@ interface Bill {
   flat_id: number;
   flat_label: string;
   bhk: number | null;
+  occupancy_type: 'Owner' | 'Tenant';
+  two_wheeler_count: number;
+  four_wheeler_count: number;
   resident_id: string | null;
   resident_name: string;
   assignment_id: number;
@@ -90,6 +97,12 @@ interface ChargeOption {
   charge_name: string;
   calculation_type: string;
   rate: number;
+  rate_1bhk_owner: number;
+  rate_1bhk_tenant: number;
+  rate_2bhk_owner: number;
+  rate_2bhk_tenant: number;
+  rate_two_wheeler: number;
+  rate_four_wheeler: number;
   is_active: boolean;
   effective_from: string;
   effective_until: string | null;
@@ -128,6 +141,10 @@ function defaultDueDateFor(year: number, month: number): string {
 
 function roundMoney(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+function formatRupees(rupees: number): string {
+  return formatINR(rupeesToPaise(rupees));
 }
 
 export function FinancialControlsClient() {
@@ -308,15 +325,22 @@ export function FinancialControlsClient() {
 
   function addChargeItem() {
     const charge = charges.find((item) => String(item.charge_id) === addChargeId);
-    if (!charge) return;
+    if (!charge || !editingBill) return;
+    const rate = calculateMaintenanceChargeAmount(
+      charge,
+      editingBill.bhk ?? 2,
+      editingBill.occupancy_type,
+      editingBill.two_wheeler_count,
+      editingBill.four_wheeler_count
+    );
     setEditItems((prev) => [
       ...prev,
       {
         key: `new-${charge.charge_id}-${Date.now()}`,
         charge_id: charge.charge_id,
         charge_name: charge.charge_name,
-        quantity: charge.calculation_type === 'Fixed_Per_Flat' ? 1 : 1,
-        rate: charge.rate,
+        quantity: 1,
+        rate,
       },
     ]);
     setAddChargeId('');
@@ -480,7 +504,7 @@ export function FinancialControlsClient() {
           </div>
           <div>
             <p className="text-xs text-slate-500">Total Billed</p>
-            <p className="text-lg font-semibold text-slate-900">{formatINR(totals.totalBilled)}</p>
+            <p className="text-lg font-semibold text-slate-900">{formatRupees(totals.totalBilled)}</p>
             <p className="text-[11px] text-slate-400">{bills.length} bills</p>
           </div>
         </div>
@@ -490,7 +514,7 @@ export function FinancialControlsClient() {
           </div>
           <div>
             <p className="text-xs text-slate-500">Approved Collections</p>
-            <p className="text-lg font-semibold text-slate-900">{formatINR(totals.totalPaid)}</p>
+            <p className="text-lg font-semibold text-slate-900">{formatRupees(totals.totalPaid)}</p>
             <p className="text-[11px] text-slate-400">{totals.paidCount} bills paid</p>
           </div>
         </div>
@@ -500,7 +524,7 @@ export function FinancialControlsClient() {
           </div>
           <div>
             <p className="text-xs text-slate-500">Outstanding</p>
-            <p className="text-lg font-semibold text-slate-900">{formatINR(totals.outstanding)}</p>
+            <p className="text-lg font-semibold text-slate-900">{formatRupees(totals.outstanding)}</p>
             <p className="text-[11px] text-slate-400">{totals.unpaidCount} unpaid bills</p>
           </div>
         </div>
@@ -610,11 +634,11 @@ export function FinancialControlsClient() {
                         <td className="px-4 py-3.5">
                           {entry.assignment_id ? (
                             <>
-                              <p className="font-semibold text-slate-900">{formatINR(entry.expected_total)}</p>
+                              <p className="font-semibold text-slate-900">{formatRupees(entry.expected_total)}</p>
                               <div className="mt-1 space-y-0.5 text-[11px] text-slate-500">
                                 {entry.expected_items.slice(0, 3).map((item) => (
                                   <p key={item.charge_id}>
-                                    {item.charge_name}: {formatINR(item.amount)}
+                                    {item.charge_name}: {formatRupees(item.amount)}
                                   </p>
                                 ))}
                                 {entry.expected_items.length > 3 && (
@@ -631,10 +655,10 @@ export function FinancialControlsClient() {
                             <div className="space-y-1">
                               <StatusBadge status={currentBill.status} />
                               <p className="text-xs font-semibold text-slate-900">
-                                {formatINR(currentBill.total_amount)}
+                                {formatRupees(currentBill.total_amount)}
                               </p>
                               <p className="text-[11px] text-slate-500">
-                                Paid {formatINR(currentBill.paid_amount)} · Due {formatDate(currentBill.due_date)}
+                                Paid {formatRupees(currentBill.paid_amount)} · Due {formatDate(currentBill.due_date)}
                               </p>
                             </div>
                           ) : (
@@ -651,11 +675,11 @@ export function FinancialControlsClient() {
                               {entry.pending_bills.slice(0, 3).map((pending) => (
                                 <p key={pending.bill_id} className="text-[11px] text-slate-600">
                                   <span className="font-medium text-slate-800">{pending.period_label}</span> ·{' '}
-                                  {formatINR(pending.outstanding)}
+                                  {formatRupees(pending.outstanding)}
                                 </p>
                               ))}
                               <p className="text-xs font-semibold text-red-600 pt-0.5">
-                                Total: {formatINR(entry.pending_total)}
+                                Total: {formatRupees(entry.pending_total)}
                               </p>
                             </div>
                           )}
@@ -902,7 +926,7 @@ export function FinancialControlsClient() {
                               </div>
                               <div>
                                 <p className="text-xs font-medium text-slate-800">
-                                  {entry.assignment_id ? formatINR(entry.expected_total) : '—'}
+                                  {entry.assignment_id ? formatRupees(entry.expected_total) : '—'}
                                 </p>
                                 <p className="text-[11px] text-slate-500">
                                   {entry.bill
@@ -915,7 +939,7 @@ export function FinancialControlsClient() {
                               <div>
                                 {entry.pending_bills.length > 0 ? (
                                   <p className="text-[11px] text-red-600 font-medium">
-                                    Pending: {formatINR(entry.pending_total)}
+                                    Pending: {formatRupees(entry.pending_total)}
                                   </p>
                                 ) : (
                                   <p className="text-[11px] text-emerald-600">No pending dues</p>
@@ -933,7 +957,7 @@ export function FinancialControlsClient() {
                 <p className="text-xs text-slate-600">
                   <span className="font-semibold text-slate-900">{selectedAssignments.size}</span> flat
                   {selectedAssignments.size === 1 ? '' : 's'} selected · Expected total{' '}
-                  <span className="font-semibold text-slate-900">{formatINR(selectedTotal)}</span>
+                  <span className="font-semibold text-slate-900">{formatRupees(selectedTotal)}</span>
                 </p>
                 <div className="flex items-center justify-end gap-2">
                   <button
@@ -1025,7 +1049,17 @@ export function FinancialControlsClient() {
                         <option value="">Add charge...</option>
                         {charges.map((charge) => (
                           <option key={charge.charge_id} value={charge.charge_id}>
-                            {charge.charge_name} ({formatINR(charge.rate)})
+                            {charge.charge_name} (
+                            {formatRupees(
+                              calculateMaintenanceChargeAmount(
+                                charge,
+                                editingBill?.bhk ?? 2,
+                                editingBill?.occupancy_type ?? 'Owner',
+                                editingBill?.two_wheeler_count ?? 0,
+                                editingBill?.four_wheeler_count ?? 0
+                              )
+                            )}
+                            )
                           </option>
                         ))}
                       </select>
@@ -1092,7 +1126,7 @@ export function FinancialControlsClient() {
                                 />
                               </td>
                               <td className="px-3 py-2 text-right font-medium text-slate-800">
-                                {formatINR(roundMoney(Number(item.quantity || 0) * Number(item.rate || 0)))}
+                                {formatRupees(roundMoney(Number(item.quantity || 0) * Number(item.rate || 0)))}
                               </td>
                               <td className="px-2 py-2 text-center">
                                 <button
@@ -1114,13 +1148,13 @@ export function FinancialControlsClient() {
 
                 <div className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2.5 text-sm flex flex-wrap items-center justify-between gap-2">
                   <span className="text-slate-600">
-                    Base: <strong className="text-slate-900">{formatINR(editBase)}</strong> · Interest:{' '}
-                    <strong className="text-slate-900">{formatINR(Number(editLateFee || 0))}</strong>
+                    Base: <strong className="text-slate-900">{formatRupees(editBase)}</strong> · Interest:{' '}
+                    <strong className="text-slate-900">{formatRupees(Number(editLateFee || 0))}</strong>
                   </span>
-                  <span className="font-semibold text-slate-900">Total: {formatINR(editTotal)}</span>
+                  <span className="font-semibold text-slate-900">Total: {formatRupees(editTotal)}</span>
                 </div>
                 <p className="text-[11px] text-slate-500">
-                  Approved payments: {formatINR(editingBill.paid_amount)}. Total cannot be less than approved payments.
+                  Approved payments: {formatRupees(editingBill.paid_amount)}. Total cannot be less than approved payments.
                 </p>
               </div>
               <div className="px-5 py-4 border-t border-slate-100 flex items-center justify-end gap-2">
@@ -1183,10 +1217,10 @@ function BillRow({
           {MONTH_NAMES[bill.billing_month - 1]} {bill.billing_year}
         </td>
         <td className="px-4 py-3.5 text-slate-600">{formatDate(bill.due_date)}</td>
-        <td className="px-4 py-3.5 text-right text-slate-700">{formatINR(bill.base_amount)}</td>
-        <td className="px-4 py-3.5 text-right text-slate-700">{formatINR(bill.late_fee)}</td>
-        <td className="px-4 py-3.5 text-right font-semibold text-slate-900">{formatINR(bill.total_amount)}</td>
-        <td className="px-4 py-3.5 text-right text-slate-700">{formatINR(bill.paid_amount)}</td>
+        <td className="px-4 py-3.5 text-right text-slate-700">{formatRupees(bill.base_amount)}</td>
+        <td className="px-4 py-3.5 text-right text-slate-700">{formatRupees(bill.late_fee)}</td>
+        <td className="px-4 py-3.5 text-right font-semibold text-slate-900">{formatRupees(bill.total_amount)}</td>
+        <td className="px-4 py-3.5 text-right text-slate-700">{formatRupees(bill.paid_amount)}</td>
         <td className="px-4 py-3.5">
           <StatusBadge status={bill.status} />
         </td>
@@ -1224,9 +1258,9 @@ function BillRow({
                       <tr key={item.item_id}>
                         <td className="px-3 py-2 text-slate-700">{item.charge_name}</td>
                         <td className="px-3 py-2 text-right text-slate-600">{item.quantity}</td>
-                        <td className="px-3 py-2 text-right text-slate-600">{formatINR(item.rate)}</td>
+                        <td className="px-3 py-2 text-right text-slate-600">{formatRupees(item.rate)}</td>
                         <td className="px-3 py-2 text-right font-medium text-slate-800">
-                          {formatINR(item.amount)}
+                          {formatRupees(item.amount)}
                         </td>
                       </tr>
                     ))}
@@ -1235,7 +1269,7 @@ function BillRow({
                         Base total
                       </td>
                       <td className="px-3 py-2 text-right font-semibold text-slate-900">
-                        {formatINR(bill.base_amount)}
+                        {formatRupees(bill.base_amount)}
                       </td>
                     </tr>
                   </tbody>

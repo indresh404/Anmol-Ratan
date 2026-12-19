@@ -12,7 +12,7 @@ Next.js + Supabase application with a Super Admin dashboard for flats, assignmen
 
 2. Configure environment variables in `.env.local` using `.env.example` as a guide.
 
-3. In the Supabase SQL Editor, run the single file `supabase/schema.sql` on a fresh project. It creates the tables, triggers, RLS policies, seed charges and transactional billing/payment functions.
+3. In the Supabase SQL Editor, run the single file `supabase/schema.sql` on a fresh project. It creates the tables, triggers, RLS policies and transactional billing/payment functions. No maintenance charges are preconfigured; add your charges in the Super Admin portal.
 
 4. Provision the first Super Admin:
 
@@ -38,5 +38,6 @@ Next.js + Supabase application with a Super Admin dashboard for flats, assignmen
 
 - Browser clients are read-only through RLS. All writes go through server API routes using the service-role client.
 - Approved flat assignments are required for billing.
+- For existing databases, run the maintenance-charge upgrade block in `supabase/schema.sql` as the database owner; do not rerun the full fresh-install schema.
 - Charge rate changes create new effective records; historical bills remain unchanged.
 - Payments are manual submissions; approved payments update bill status only when the bill is fully covered.

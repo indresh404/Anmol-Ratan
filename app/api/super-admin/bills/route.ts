@@ -4,6 +4,7 @@ import { requireSuperAdminSession } from '@/lib/super-admin/auth';
 import { recordSuperAdminAction } from '@/lib/super-admin/database';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import { MONTH_NAMES } from '@/lib/society';
+import { calculateMaintenanceChargeAmount } from '@/lib/super-admin/money';
 import {
   defaultBillDueDate,
   resolveBillDueDate,
@@ -74,8 +75,14 @@ interface ChargeRow {
   charge_id: number | string;
   charge_name: string;
   charge_type: 'Common' | 'Dependent';
-  calculation_type: 'Fixed_Per_Flat' | 'Per_BHK' | 'Per_Vehicle';
+  calculation_type: 'Fixed_Per_Flat' | 'Per_BHK' | 'Per_Vehicle' | 'Profile_And_Vehicle';
   rate: number | string;
+  rate_1bhk_owner: number | string;
+  rate_1bhk_tenant: number | string;
+  rate_2bhk_owner: number | string;
+  rate_2bhk_tenant: number | string;
+  rate_two_wheeler: number | string;
+  rate_four_wheeler: number | string;
   is_active: boolean;
   effective_from: string;
   effective_until: string | null;
@@ -120,23 +127,55 @@ function monthLabel(month: number, year: number): string {
   return `${MONTH_NAMES[month - 1] ?? `Month ${month}`} ${year}`;
 }
 
-function chargeQuantity(
-  charge: ChargeRow,
-  bhk: number,
-  twoWheelers: number,
-  fourWheelers: number
-): number {
-  if (charge.calculation_type === 'Fixed_Per_Flat') return 1;
-  if (charge.calculation_type === 'Per_BHK') return bhk;
-  const name = charge.charge_name.toLowerCase();
-  if (/(two|2|bike)/.test(name)) return twoWheelers;
-  if (/(four|4|car)/.test(name)) return fourWheelers;
-  return twoWheelers + fourWheelers;
+function normalizeChargeRates(charge: ChargeRow): ChargeRow {
+  if (charge.calculation_type === 'Profile_And_Vehicle') return charge;
+  const rate = Number(charge.rate);
+  const legacyRates =
+    charge.calculation_type === 'Per_BHK'
+      ? {
+          rate_1bhk_owner: rate,
+          rate_1bhk_tenant: rate,
+          rate_2bhk_owner: rate * 2,
+          rate_2bhk_tenant: rate * 2,
+          rate_two_wheeler: 0,
+          rate_four_wheeler: 0,
+        }
+      : charge.calculation_type === 'Per_Vehicle'
+        ? {
+            rate_1bhk_owner: 0,
+            rate_1bhk_tenant: 0,
+            rate_2bhk_owner: 0,
+            rate_2bhk_tenant: 0,
+            rate_two_wheeler:
+              /(two|2|bike)/i.test(charge.charge_name) ||
+              !/(four|4|car)/i.test(charge.charge_name)
+                ? rate
+                : 0,
+            rate_four_wheeler:
+              /(four|4|car)/i.test(charge.charge_name) ||
+              !/(two|2|bike)/i.test(charge.charge_name)
+                ? rate
+                : 0,
+          }
+        : {
+            rate_1bhk_owner: rate,
+            rate_1bhk_tenant: rate,
+            rate_2bhk_owner: rate,
+            rate_2bhk_tenant: rate,
+            rate_two_wheeler: 0,
+            rate_four_wheeler: 0,
+          };
+  return { ...charge, ...legacyRates };
 }
 
 function expectedItemsForAssignment(
   charges: ChargeRow[],
-  assignment: { bhk: number; two_wheeler_count: number; four_wheeler_count: number },
+  assignment: {
+    bhk: number;
+    occupancy_type: 'Owner' | 'Tenant';
+    two_wheeler_count: number;
+    four_wheeler_count: number;
+  },
   dueDate: string
 ) {
   return charges
@@ -147,22 +186,22 @@ function expectedItemsForAssignment(
         (!charge.effective_until || charge.effective_until >= dueDate)
     )
     .map((charge) => {
-      const quantity = chargeQuantity(
+      const rate = calculateMaintenanceChargeAmount(
         charge,
         assignment.bhk,
+        assignment.occupancy_type,
         assignment.two_wheeler_count,
         assignment.four_wheeler_count
       );
-      const rate = Number(charge.rate);
       return {
         charge_id: Number(charge.charge_id),
         charge_name: charge.charge_name,
-        quantity,
+        quantity: 1,
         rate,
-        amount: roundMoney(quantity * rate),
+        amount: rate,
       };
     })
-    .filter((item) => item.quantity > 0);
+    .filter((item) => item.amount > 0);
 }
 
 function choosePrimaryAssignment(
@@ -225,7 +264,7 @@ export async function GET(request: NextRequest) {
         admin
           .from('maintenance_charges')
           .select(
-            'charge_id, charge_name, charge_type, calculation_type, rate, is_active, effective_from, effective_until'
+            'charge_id, charge_name, charge_type, calculation_type, rate, rate_1bhk_owner, rate_1bhk_tenant, rate_2bhk_owner, rate_2bhk_tenant, rate_two_wheeler, rate_four_wheeler, is_active, effective_from, effective_until'
           )
           .order('effective_from', { ascending: false })
           .order('charge_id', { ascending: true }),
@@ -263,7 +302,7 @@ export async function GET(request: NextRequest) {
     const detailsMap = new Map(
       ((detailsRes.data ?? []) as DetailsRow[]).map((d) => [d.resident_id, d])
     );
-    const charges = (chargesRes.data ?? []) as ChargeRow[];
+    const charges = ((chargesRes.data ?? []) as ChargeRow[]).map(normalizeChargeRates);
     const billRows = (billsRes.data ?? []) as BillRow[];
     const itemRows = (itemsRes.data ?? []) as ItemRow[];
     const paymentRows = (paymentsRes.data ?? []) as PaymentRow[];
@@ -290,11 +329,15 @@ export async function GET(request: NextRequest) {
         assignmentById.get(String(bill.assignment_id)) ??
         primaryByFlat.get(String(bill.flat_id));
       const resident = assignment ? users.get(assignment.resident_id) : undefined;
+      const details = assignment ? detailsMap.get(assignment.resident_id) : undefined;
       return {
         bill_id: Number(bill.bill_id),
         flat_id: Number(bill.flat_id),
         flat_label: flat ? `${flat.wing}-${flat.room_no}` : `Flat #${bill.flat_id}`,
         bhk: flat?.bhk ?? null,
+        occupancy_type: details?.occupancy_type ?? 'Owner',
+        two_wheeler_count: details?.two_wheeler_count ?? 0,
+        four_wheeler_count: details?.four_wheeler_count ?? 0,
         resident_id: assignment?.resident_id ?? null,
         resident_name: resident?.name || resident?.email || 'Resident',
         assignment_id: Number(bill.assignment_id),
@@ -343,6 +386,7 @@ export async function GET(request: NextRequest) {
             charges,
             {
               bhk: flat.bhk,
+              occupancy_type: details?.occupancy_type ?? 'Owner',
               two_wheeler_count: details?.two_wheeler_count ?? 0,
               four_wheeler_count: details?.four_wheeler_count ?? 0,
             },
@@ -405,6 +449,12 @@ export async function GET(request: NextRequest) {
           charge_type: charge.charge_type,
           calculation_type: charge.calculation_type,
           rate: Number(charge.rate),
+          rate_1bhk_owner: Number(charge.rate_1bhk_owner),
+          rate_1bhk_tenant: Number(charge.rate_1bhk_tenant),
+          rate_2bhk_owner: Number(charge.rate_2bhk_owner),
+          rate_2bhk_tenant: Number(charge.rate_2bhk_tenant),
+          rate_two_wheeler: Number(charge.rate_two_wheeler),
+          rate_four_wheeler: Number(charge.rate_four_wheeler),
           is_active: charge.is_active,
           effective_from: charge.effective_from,
           effective_until: charge.effective_until,
@@ -467,7 +517,7 @@ export async function POST(request: NextRequest) {
         admin
           .from('maintenance_charges')
           .select(
-            'charge_id, charge_name, charge_type, calculation_type, rate, is_active, effective_from, effective_until'
+            'charge_id, charge_name, charge_type, calculation_type, rate, rate_1bhk_owner, rate_1bhk_tenant, rate_2bhk_owner, rate_2bhk_tenant, rate_two_wheeler, rate_four_wheeler, is_active, effective_from, effective_until'
           ),
         admin
           .from('maintenance_bills')
@@ -484,7 +534,7 @@ export async function POST(request: NextRequest) {
       const detailsMap = new Map(
         ((detailsRes.data ?? []) as DetailsRow[]).map((detail) => [detail.resident_id, detail])
       );
-      const charges = (chargesRes.data ?? []) as ChargeRow[];
+      const charges = ((chargesRes.data ?? []) as ChargeRow[]).map(normalizeChargeRates);
       const existingFlatIds = new Set(
         ((existingRes.data ?? []) as { flat_id: number | string }[]).map((bill) =>
           String(bill.flat_id)
@@ -526,6 +576,7 @@ export async function POST(request: NextRequest) {
           charges,
           {
             bhk: flat.bhk,
+            occupancy_type: details?.occupancy_type ?? 'Owner',
             two_wheeler_count: details?.two_wheeler_count ?? 0,
             four_wheeler_count: details?.four_wheeler_count ?? 0,
           },

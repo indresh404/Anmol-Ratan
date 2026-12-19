@@ -100,7 +100,7 @@ export async function POST(
       const { error: assignErr } = await supabase.from('flat_assignments').insert({
         resident_id: userId,
         flat_id: reqRow.flat_id,
-        approval_status: 'approved',
+        approval_status: 'Approved',
         approved_by: session.userId,
         approved_at: new Date().toISOString(),
       });

@@ -77,7 +77,7 @@ export async function POST(req: NextRequest) {
       .select('flat_id')
       .eq('resident_id', authUser.id)
       .is('ended_at', null)
-      .eq('approval_status', 'approved')
+      .eq('approval_status', 'Approved')
       .limit(1)
       .maybeSingle();
 

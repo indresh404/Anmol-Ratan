@@ -1085,3 +1085,228 @@ revoke all on function public.guard_resident_details_role() from public, anon, a
 
 -- Ask PostgREST to pick up the new schema immediately.
 notify pgrst, 'reload schema';
+
+
+-- ============================================================================
+-- CONSOLIDATED ADMIN & RESIDENT EXTENSIONS (posts, post_votes, resident_details, expenses, payment RPCs)
+-- ============================================================================
+
+-- 1. Registration status on resident_details (replaces resident_registration_requests)
+alter table if exists public.resident_details
+  add column if not exists registration_status text not null default 'Pending'
+    constraint resident_details_reg_status_check check (registration_status in ('Pending', 'Approved', 'Rejected')),
+  add column if not exists rejection_reason text,
+  add column if not exists reviewed_by uuid references public.users (user_id) on delete set null,
+  add column if not exists reviewed_at timestamptz;
+
+create index if not exists idx_resident_details_reg_status
+  on public.resident_details (registration_status);
+
+-- 2. Unified posts table (replaces announcements & discrepancy_requests)
+create table if not exists public.posts (
+  id uuid primary key default gen_random_uuid(),
+  post_type text not null
+    constraint posts_type_check check (post_type in ('ANNOUNCEMENT', 'PROBLEM')),
+  request_code text,
+  title text not null,
+  description text not null,
+  category text,
+  related_ref text,
+  created_by uuid references public.users (user_id) on delete set null,
+  flat_id bigint references public.flats (flat_id) on delete set null,
+  scope text not null default 'All Residents',
+  status text not null default 'OPEN',
+  admin_response text,
+  reviewed_by uuid references public.users (user_id) on delete set null,
+  reviewed_at timestamptz,
+  published_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_posts_type_status on public.posts (post_type, status, created_at desc);
+
+alter table public.posts enable row level security;
+revoke all on public.posts from anon, authenticated;
+
+-- 3. Problem upvoting table
+create table if not exists public.post_votes (
+  id uuid primary key default gen_random_uuid(),
+  post_id uuid not null references public.posts (id) on delete cascade,
+  resident_id uuid not null references public.users (user_id) on delete cascade,
+  created_at timestamptz not null default now(),
+  constraint uq_post_votes_post_resident unique (post_id, resident_id)
+);
+
+create index if not exists idx_post_votes_post_id on public.post_votes (post_id);
+
+alter table public.post_votes enable row level security;
+revoke all on public.post_votes from anon, authenticated;
+
+-- 4. Society expenses
+create table if not exists public.expenses (
+  id uuid primary key default gen_random_uuid(),
+  expense_code text not null unique,
+  category text not null,
+  vendor text not null,
+  description text not null,
+  amount_paise bigint not null check (amount_paise > 0),
+  expense_date date not null default current_date,
+  payment_method text not null,
+  status text not null default 'APPROVED'
+    constraint expenses_status_check check (status in ('APPROVED', 'PENDING_APPROVAL')),
+  created_by uuid references public.users (user_id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_expenses_date on public.expenses (expense_date desc);
+
+alter table public.expenses enable row level security;
+revoke all on public.expenses from anon, authenticated;
+
+-- 5. Atomic Payment RPCs (consistent capitalized 'Approved' status)
+create or replace function public.admin_record_offline_payment(
+  p_bill_id bigint,
+  p_resident_id uuid,
+  p_amount numeric,
+  p_payment_method text,
+  p_payment_date date,
+  p_transaction_id text,
+  p_admin_id uuid
+)
+returns bigint
+language plpgsql
+security definer
+set search_path = pg_catalog, public, pg_temp
+as $$
+declare
+  v_total_amount numeric;
+  v_bill_status text;
+  v_verified_sum numeric;
+  v_remaining numeric;
+  v_payment_id bigint;
+begin
+  if p_amount is null or p_amount <= 0 then
+    raise exception 'Amount must be positive';
+  end if;
+
+  select total_amount, status
+    into v_total_amount, v_bill_status
+    from public.maintenance_bills
+   where bill_id = p_bill_id
+   for update;
+
+  if not found then
+    raise exception 'Bill not found';
+  end if;
+
+  if lower(coalesce(v_bill_status, '')) = 'cancelled' then
+    raise exception 'Cannot record payment for a cancelled bill';
+  end if;
+
+  select coalesce(sum(amount), 0)
+    into v_verified_sum
+    from public.payments
+   where bill_id = p_bill_id
+     and lower(trim(coalesce(status, ''))) in ('approved', 'verified', 'paid');
+
+  v_remaining := greatest(0, coalesce(v_total_amount, 0) - v_verified_sum);
+
+  if p_amount > v_remaining then
+    raise exception 'Amount exceeds remaining balance of %', round(v_remaining, 2);
+  end if;
+
+  insert into public.payments (
+    resident_id, bill_id, amount, payment_method, transaction_id,
+    payment_date, status, verified_by, verified_at
+  ) values (
+    p_resident_id, p_bill_id, p_amount, p_payment_method, p_transaction_id,
+    p_payment_date, 'Approved', p_admin_id, now()
+  )
+  returning payment_id into v_payment_id;
+
+  if (v_verified_sum + p_amount) >= coalesce(v_total_amount, 0) then
+    update public.maintenance_bills set status = 'paid' where bill_id = p_bill_id;
+  end if;
+
+  return v_payment_id;
+end;
+$$;
+
+create or replace function public.admin_approve_payment(
+  p_payment_id bigint,
+  p_admin_id uuid
+)
+returns void
+language plpgsql
+security definer
+set search_path = pg_catalog, public, pg_temp
+as $$
+declare
+  v_bill_id bigint;
+  v_amount numeric;
+  v_pay_status text;
+  v_bill_status text;
+  v_total_amount numeric;
+  v_verified_sum numeric;
+  v_remaining numeric;
+begin
+  select bill_id, amount, status
+    into v_bill_id, v_amount, v_pay_status
+    from public.payments
+   where payment_id = p_payment_id
+   for update;
+
+  if not found then
+    raise exception 'Payment not found';
+  end if;
+
+  if lower(trim(coalesce(v_pay_status, ''))) not in ('pending', 'submitted') then
+    raise exception 'Payment has already been %', lower(coalesce(v_pay_status, 'processed'));
+  end if;
+
+  select total_amount, status
+    into v_total_amount, v_bill_status
+    from public.maintenance_bills
+   where bill_id = v_bill_id
+   for update;
+
+  if not found then
+    raise exception 'Associated bill not found';
+  end if;
+
+  if lower(coalesce(v_bill_status, '')) = 'cancelled' then
+    raise exception 'Cannot approve payment for a cancelled bill';
+  end if;
+
+  select coalesce(sum(amount), 0)
+    into v_verified_sum
+    from public.payments
+   where bill_id = v_bill_id
+     and payment_id <> p_payment_id
+     and lower(trim(coalesce(status, ''))) in ('approved', 'verified', 'paid');
+
+  v_remaining := greatest(0, coalesce(v_total_amount, 0) - v_verified_sum);
+
+  if v_amount > v_remaining then
+    raise exception 'Amount exceeds remaining balance of %', round(v_remaining, 2);
+  end if;
+
+  update public.payments
+     set status = 'Approved',
+         verified_by = p_admin_id,
+         verified_at = now()
+   where payment_id = p_payment_id;
+
+  if (v_verified_sum + v_amount) >= coalesce(v_total_amount, 0) then
+    update public.maintenance_bills set status = 'paid' where bill_id = p_bill_id;
+  end if;
+end;
+$$;
+
+revoke all on function public.admin_record_offline_payment(bigint, uuid, numeric, text, date, text, uuid) from public, anon, authenticated;
+grant execute on function public.admin_record_offline_payment(bigint, uuid, numeric, text, date, text, uuid) to service_role;
+
+revoke all on function public.admin_approve_payment(bigint, uuid) from public, anon, authenticated;
+grant execute on function public.admin_approve_payment(bigint, uuid) to service_role;

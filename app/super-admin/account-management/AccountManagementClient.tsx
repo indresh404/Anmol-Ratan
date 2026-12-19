@@ -3,7 +3,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Briefcase,
+  Check,
   CheckCircle2,
+  Copy,
   Edit3,
   KeyRound,
   Loader2,
@@ -28,6 +31,7 @@ interface ManagedUser {
   status: 'active' | 'inactive';
   created_at: string;
   admin_code?: string | null;
+  position?: string | null;
   occupancy_type: 'Owner' | 'Tenant' | null;
   two_wheeler_count: number;
   four_wheeler_count: number;
@@ -67,12 +71,14 @@ export function AccountManagementClient() {
   const [inviteName, setInviteName] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
   const [invitePhone, setInvitePhone] = useState('');
+  const [invitePosition, setInvitePosition] = useState('');
   const [inviteBusy, setInviteBusy] = useState(false);
   const [inviteError, setInviteError] = useState('');
 
   const [editing, setEditing] = useState<ManagedUser | null>(null);
   const [editName, setEditName] = useState('');
   const [editPhone, setEditPhone] = useState('');
+  const [editPosition, setEditPosition] = useState('');
   const [editOccupancy, setEditOccupancy] = useState<'Owner' | 'Tenant'>('Owner');
   const [editTwo, setEditTwo] = useState(0);
   const [editFour, setEditFour] = useState(0);
@@ -83,9 +89,21 @@ export function AccountManagementClient() {
   const [generatedCreds, setGeneratedCreds] = useState<{
     name: string;
     email: string;
+    position?: string | null;
     admin_code: string;
     access_key: string;
   } | null>(null);
+  const [copiedField, setCopiedField] = useState<'admin_code' | 'access_key' | null>(null);
+
+  async function copyValue(field: 'admin_code' | 'access_key', value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedField(field);
+      window.setTimeout(() => setCopiedField((current) => (current === field ? null : current)), 1800);
+    } catch {
+      setError('Could not copy to clipboard. Please copy it manually.');
+    }
+  }
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -133,6 +151,7 @@ export function AccountManagementClient() {
     setInviteName('');
     setInviteEmail('');
     setInvitePhone('');
+    setInvitePosition('');
     setInviteError('');
     setInviteOpen(true);
   }
@@ -150,20 +169,26 @@ export function AccountManagementClient() {
           name: inviteName,
           email: inviteEmail,
           phone: invitePhone,
+          ...(inviteType === 'admin' ? { position: invitePosition } : {}),
         }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json?.error || 'Could not send invitation.');
+      if (!res.ok) throw new Error(json?.error || 'Could not save account.');
       setInviteOpen(false);
       if (json.admin_code && json.access_key) {
         setGeneratedCreds({
           name: inviteName.trim(),
           email: inviteEmail.trim().toLowerCase(),
+          position: json.position || invitePosition,
           admin_code: json.admin_code,
           access_key: json.access_key,
         });
+        setNotice(
+          `Admin account created for ${inviteEmail.trim().toLowerCase()}. Share the Admin ID and Access Key securely.`
+        );
+      } else {
+        setNotice(`Invitation email sent to ${inviteEmail.trim().toLowerCase()}.`);
       }
-      setNotice(`Invitation email sent to ${inviteEmail.trim().toLowerCase()}.`);
       await load();
     } catch (err) {
       setInviteError(err instanceof Error ? err.message : 'Could not send invitation.');
@@ -176,6 +201,7 @@ export function AccountManagementClient() {
     setEditing(user);
     setEditName(user.name);
     setEditPhone(user.phone);
+    setEditPosition(user.position || '');
     setEditOccupancy(user.occupancy_type ?? 'Owner');
     setEditTwo(user.two_wheeler_count);
     setEditFour(user.four_wheeler_count);
@@ -196,6 +222,7 @@ export function AccountManagementClient() {
           action: 'update',
           name: editName,
           phone: editPhone,
+          ...(editing.type === 'admin' ? { position: editPosition } : {}),
           ...(editing.type === 'resident'
             ? {
                 occupancy_type: editOccupancy,
@@ -217,7 +244,10 @@ export function AccountManagementClient() {
     }
   }
 
-  async function runAction(user: ManagedUser, action: 'toggle' | 'reset_password') {
+  async function runAction(
+    user: ManagedUser,
+    action: 'toggle' | 'reset_password' | 'regenerate_key'
+  ) {
     setActionBusy(`${user.user_id}:${action}`);
     setError('');
     setNotice('');
@@ -231,6 +261,16 @@ export function AccountManagementClient() {
       if (!res.ok) throw new Error(json?.error || 'Action failed.');
       if (action === 'toggle') {
         setNotice(`Account ${user.email} is now ${String(json.status).toLowerCase()}.`);
+        await load();
+      } else if (action === 'regenerate_key') {
+        setGeneratedCreds({
+          name: user.name || 'Admin',
+          email: user.email,
+          position: user.position || null,
+          admin_code: json.admin_code,
+          access_key: json.access_key,
+        });
+        setNotice(`New Access Key generated for ${user.name || user.email}.`);
         await load();
       } else {
         setNotice(json.message || `Password reset email sent to ${user.email}.`);
@@ -268,7 +308,7 @@ export function AccountManagementClient() {
     <div>
       <PageHeader
         title="Users & Accounts"
-        description="Invite admins and residents, manage account status, vehicle counts and password resets."
+        description="Create admins with positions, generate Admin IDs and Access Keys, invite residents and manage accounts."
         actions={
           <>
             <button
@@ -285,7 +325,7 @@ export function AccountManagementClient() {
               onClick={() => openInvite('admin')}
               className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-blue-200 bg-white text-sm font-medium text-[#2563EB] hover:bg-blue-50"
             >
-              <ShieldCheck className="w-4 h-4" /> Invite Admin
+              <ShieldCheck className="w-4 h-4" /> Create Admin
             </button>
             <button
               type="button"
@@ -376,6 +416,21 @@ export function AccountManagementClient() {
                       <p className="text-xs text-slate-400 mt-0.5">
                         {u.phone || 'No phone'} · Joined {formatDate(u.created_at)}
                       </p>
+                      {u.type === 'admin' && u.admin_code && (
+                        <button
+                          type="button"
+                          onClick={() => void copyValue('admin_code', u.admin_code!)}
+                          className="mt-1 inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] text-slate-600 hover:bg-slate-200"
+                          title="Copy Admin ID"
+                        >
+                          ID: {u.admin_code}
+                          {copiedField === 'admin_code' ? (
+                            <Check className="h-3 w-3 text-emerald-600" />
+                          ) : (
+                            <Copy className="h-3 w-3" />
+                          )}
+                        </button>
+                      )}
                     </td>
                     <td className="px-4 py-3.5">
                       <span
@@ -383,6 +438,12 @@ export function AccountManagementClient() {
                       >
                         {ROLE_LABEL[u.type]}
                       </span>
+                      {u.type === 'admin' && (
+                        <p className="mt-1 flex items-center gap-1 text-xs text-slate-500">
+                          <Briefcase className="h-3 w-3" />
+                          {u.position || 'Not set'}
+                        </p>
+                      )}
                     </td>
                     <td className="px-4 py-3.5 text-xs text-slate-600">
                       {u.type === 'resident' ? (
@@ -412,20 +473,37 @@ export function AccountManagementClient() {
                           >
                             <Edit3 className="w-3.5 h-3.5" /> Edit
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => void runAction(u, 'reset_password')}
-                            disabled={actionBusy === `${u.user_id}:reset_password`}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
-                            title="Send password reset email"
-                          >
-                            {actionBusy === `${u.user_id}:reset_password` ? (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            ) : (
-                              <KeyRound className="w-3.5 h-3.5" />
-                            )}
-                            Reset
-                          </button>
+                          {u.type === 'admin' ? (
+                            <button
+                              type="button"
+                              onClick={() => void runAction(u, 'regenerate_key')}
+                              disabled={actionBusy === `${u.user_id}:regenerate_key`}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-blue-200 text-xs font-medium text-blue-700 hover:bg-blue-50 disabled:opacity-50"
+                              title="Generate a new Access Key"
+                            >
+                              {actionBusy === `${u.user_id}:regenerate_key` ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <RefreshCw className="w-3.5 h-3.5" />
+                              )}
+                              New Key
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => void runAction(u, 'reset_password')}
+                              disabled={actionBusy === `${u.user_id}:reset_password`}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                              title="Send password reset email"
+                            >
+                              {actionBusy === `${u.user_id}:reset_password` ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <KeyRound className="w-3.5 h-3.5" />
+                              )}
+                              Reset
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => void runAction(u, 'toggle')}
@@ -476,10 +554,12 @@ export function AccountManagementClient() {
             <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
               <div>
                 <h2 className="text-base font-semibold text-slate-900">
-                  Invite {inviteType === 'admin' ? 'Admin' : 'Resident'}
+                  {inviteType === 'admin' ? 'Create Admin Account' : 'Invite Resident'}
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Supabase will send an account invitation email.
+                  {inviteType === 'admin'
+                    ? 'An Admin ID and Access Key will be generated for portal login.'
+                    : 'Supabase will send an account invitation email.'}
                 </p>
               </div>
               <button type="button" onClick={() => setInviteOpen(false)} className="text-slate-400 hover:text-slate-700">
@@ -503,6 +583,18 @@ export function AccountManagementClient() {
                   placeholder="e.g. Indresh Suresh"
                 />
               </div>
+              {inviteType === 'admin' && (
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Position</label>
+                  <input
+                    required
+                    value={invitePosition}
+                    onChange={(e) => setInvitePosition(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100"
+                    placeholder="Enter position"
+                  />
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">Email address</label>
                 <input
@@ -537,7 +629,7 @@ export function AccountManagementClient() {
                   className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#2563EB] text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-60"
                 >
                   {inviteBusy && <Loader2 className="w-4 h-4 animate-spin" />}
-                  Send Invitation
+                  {inviteType === 'admin' ? 'Create Admin & Generate Key' : 'Send Invitation'}
                 </button>
               </div>
             </form>
@@ -573,6 +665,18 @@ export function AccountManagementClient() {
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100"
                 />
               </div>
+              {editing.type === 'admin' && (
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Position</label>
+                  <input
+                    required
+                    value={editPosition}
+                    onChange={(e) => setEditPosition(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100"
+                    placeholder="Enter position"
+                  />
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">Phone</label>
                 <input
@@ -645,26 +749,67 @@ export function AccountManagementClient() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold text-slate-900">Admin Credentials Generated</h2>
+              <h2 className="text-base font-semibold text-slate-900">Admin Credentials</h2>
               <button
                 type="button"
                 onClick={() => setGeneratedCreds(null)}
                 className="text-slate-400 hover:text-slate-700"
+                aria-label="Close credentials"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
             <p className="text-xs text-slate-600">
-              Share these credentials securely with <strong>{generatedCreds.name}</strong> ({generatedCreds.email}). The Access Key is only shown once.
+              Share these credentials securely with <strong>{generatedCreds.name}</strong>
+              {generatedCreds.position ? ` (${generatedCreds.position})` : ''} ({generatedCreds.email}).
+              The Access Key is only shown once; generate a new key if it is lost.
             </p>
-            <div className="space-y-2 rounded-xl bg-slate-50 border border-slate-200 p-4 text-sm font-mono">
-              <div className="flex items-center justify-between">
-                <span className="text-slate-500 text-xs font-sans">Admin ID:</span>
-                <span className="font-semibold text-slate-900">{generatedCreds.admin_code}</span>
+            <div className="space-y-3 rounded-xl bg-slate-50 border border-slate-200 p-4">
+              <div className="space-y-1.5">
+                <span className="text-slate-500 text-xs font-medium">Admin ID</span>
+                <div className="flex items-center justify-between gap-2 rounded-lg bg-white border border-slate-200 px-3 py-2">
+                  <span className="font-mono text-sm font-semibold text-slate-900 break-all">
+                    {generatedCreds.admin_code}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void copyValue('admin_code', generatedCreds.admin_code)}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    {copiedField === 'admin_code' ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-emerald-600" /> Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" /> Copy ID
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
-              <div className="flex items-center justify-between">
-                <span className="text-slate-500 text-xs font-sans">Access Key:</span>
-                <span className="font-semibold text-blue-700">{generatedCreds.access_key}</span>
+              <div className="space-y-1.5">
+                <span className="text-slate-500 text-xs font-medium">Access Key</span>
+                <div className="flex items-center justify-between gap-2 rounded-lg bg-white border border-slate-200 px-3 py-2">
+                  <span className="font-mono text-sm font-semibold text-blue-700 break-all">
+                    {generatedCreds.access_key}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void copyValue('access_key', generatedCreds.access_key)}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    {copiedField === 'access_key' ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-emerald-600" /> Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" /> Copy Key
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
             </div>
             <div className="flex justify-end">
@@ -679,6 +824,7 @@ export function AccountManagementClient() {
           </div>
         </div>
       )}
+
     </div>
   );
 }

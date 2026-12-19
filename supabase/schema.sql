@@ -737,6 +737,7 @@ create table public.admin_credentials (
   user_id uuid not null unique references public.users (user_id) on delete cascade,
   admin_code text not null unique,
   access_key_hash text not null,
+  position text,
   is_active boolean not null default true,
   created_by uuid references public.users (user_id) on delete set null,
   created_at timestamptz not null default now()

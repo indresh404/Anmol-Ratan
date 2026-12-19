@@ -22,6 +22,33 @@ export function formatINR(paise: number): string {
   }).format(rupees);
 }
 
+export interface MaintenanceChargeRates {
+  rate_1bhk_owner: number | string;
+  rate_1bhk_tenant: number | string;
+  rate_2bhk_owner: number | string;
+  rate_2bhk_tenant: number | string;
+  rate_two_wheeler: number | string;
+  rate_four_wheeler: number | string;
+}
+
+export function calculateMaintenanceChargeAmount(
+  rates: MaintenanceChargeRates,
+  bhk: number,
+  occupancyType: 'Owner' | 'Tenant',
+  twoWheelerCount: number,
+  fourWheelerCount: number
+): number {
+  const profileRate =
+    bhk === 1
+      ? Number(occupancyType === 'Owner' ? rates.rate_1bhk_owner : rates.rate_1bhk_tenant)
+      : Number(occupancyType === 'Owner' ? rates.rate_2bhk_owner : rates.rate_2bhk_tenant);
+  const amount =
+    profileRate +
+    twoWheelerCount * Number(rates.rate_two_wheeler) +
+    fourWheelerCount * Number(rates.rate_four_wheeler);
+  return Math.round((amount + Number.EPSILON) * 100) / 100;
+}
+
 /**
  * Simple interest calculation in integer paise:
  * Interest = Principal * (AnnualRateBps / 10000) * (Days / 365)

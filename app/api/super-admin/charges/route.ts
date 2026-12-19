@@ -7,12 +7,25 @@ import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 const createSchema = z.object({
   charge_name: z.string().trim().min(2, 'Charge name is required.').max(100),
   charge_type: z.enum(['Common', 'Dependent']),
-  calculation_type: z.enum(['Fixed_Per_Flat', 'Per_BHK', 'Per_Vehicle']),
-  rate: z.coerce.number().min(0, 'Rate cannot be negative.').max(9_999_999),
+  rate_1bhk_owner: z.coerce.number().min(0).max(999999),
+  rate_1bhk_tenant: z.coerce.number().min(0).max(999999),
+  rate_2bhk_owner: z.coerce.number().min(0).max(999999),
+  rate_2bhk_tenant: z.coerce.number().min(0).max(999999),
+  rate_two_wheeler: z.coerce.number().min(0).max(999999),
+  rate_four_wheeler: z.coerce.number().min(0).max(999999),
   effective_from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter a valid effective date.'),
   is_active: z.boolean().optional().default(true),
   previous_charge_id: z.coerce.number().int().positive().optional(),
-});
+}).refine(
+  (charge) =>
+    charge.rate_1bhk_owner > 0 ||
+    charge.rate_1bhk_tenant > 0 ||
+    charge.rate_2bhk_owner > 0 ||
+    charge.rate_2bhk_tenant > 0 ||
+    charge.rate_two_wheeler > 0 ||
+    charge.rate_four_wheeler > 0,
+  'Enter a rate for at least one flat or vehicle category.'
+);
 
 const toggleSchema = z.object({
   charge_id: z.coerce.number().int().positive(),
@@ -23,8 +36,14 @@ interface ChargeRow {
   charge_id: number | string;
   charge_name: string;
   charge_type: 'Common' | 'Dependent';
-  calculation_type: 'Fixed_Per_Flat' | 'Per_BHK' | 'Per_Vehicle';
+  calculation_type: 'Fixed_Per_Flat' | 'Per_BHK' | 'Per_Vehicle' | 'Profile_And_Vehicle';
   rate: number | string;
+  rate_1bhk_owner: number | string;
+  rate_1bhk_tenant: number | string;
+  rate_2bhk_owner: number | string;
+  rate_2bhk_tenant: number | string;
+  rate_two_wheeler: number | string;
+  rate_four_wheeler: number | string;
   is_active: boolean;
   effective_from: string;
   effective_until: string | null;
@@ -35,6 +54,72 @@ function previousDay(date: string): string {
   const d = new Date(`${date}T00:00:00.000Z`);
   d.setUTCDate(d.getUTCDate() - 1);
   return d.toISOString().slice(0, 10);
+}
+
+function normalizeCharge(c: ChargeRow) {
+  const rate = Number(c.rate);
+  const profileRates =
+    c.calculation_type === 'Per_BHK'
+      ? {
+          rate_1bhk_owner: rate,
+          rate_1bhk_tenant: rate,
+          rate_2bhk_owner: rate * 2,
+          rate_2bhk_tenant: rate * 2,
+          rate_two_wheeler: 0,
+          rate_four_wheeler: 0,
+        }
+      : c.calculation_type === 'Per_Vehicle'
+        ? {
+            rate_1bhk_owner: 0,
+            rate_1bhk_tenant: 0,
+            rate_2bhk_owner: 0,
+            rate_2bhk_tenant: 0,
+            rate_two_wheeler:
+              /(two|2|bike)/i.test(c.charge_name) || !/(four|4|car)/i.test(c.charge_name)
+                ? rate
+                : 0,
+            rate_four_wheeler:
+              /(four|4|car)/i.test(c.charge_name) || !/(two|2|bike)/i.test(c.charge_name)
+                ? rate
+                : 0,
+          }
+        : {
+            rate_1bhk_owner: rate,
+            rate_1bhk_tenant: rate,
+            rate_2bhk_owner: rate,
+            rate_2bhk_tenant: rate,
+            rate_two_wheeler: 0,
+            rate_four_wheeler: 0,
+          };
+  return {
+    ...c,
+    rate_1bhk_owner:
+      c.calculation_type === 'Profile_And_Vehicle'
+        ? Number(c.rate_1bhk_owner)
+        : profileRates.rate_1bhk_owner,
+    rate_1bhk_tenant:
+      c.calculation_type === 'Profile_And_Vehicle'
+        ? Number(c.rate_1bhk_tenant)
+        : profileRates.rate_1bhk_tenant,
+    rate_2bhk_owner:
+      c.calculation_type === 'Profile_And_Vehicle'
+        ? Number(c.rate_2bhk_owner)
+        : profileRates.rate_2bhk_owner,
+    rate_2bhk_tenant:
+      c.calculation_type === 'Profile_And_Vehicle'
+        ? Number(c.rate_2bhk_tenant)
+        : profileRates.rate_2bhk_tenant,
+    rate_two_wheeler:
+      c.calculation_type === 'Profile_And_Vehicle'
+        ? Number(c.rate_two_wheeler)
+        : profileRates.rate_two_wheeler,
+    rate_four_wheeler:
+      c.calculation_type === 'Profile_And_Vehicle'
+        ? Number(c.rate_four_wheeler)
+        : profileRates.rate_four_wheeler,
+    charge_id: Number(c.charge_id),
+    rate,
+  };
 }
 
 export async function GET() {
@@ -48,18 +133,14 @@ export async function GET() {
     const { data, error } = await getSupabaseAdminClient()
       .from('maintenance_charges')
       .select(
-        'charge_id, charge_name, charge_type, calculation_type, rate, is_active, effective_from, effective_until, created_at'
+        'charge_id, charge_name, charge_type, calculation_type, rate, rate_1bhk_owner, rate_1bhk_tenant, rate_2bhk_owner, rate_2bhk_tenant, rate_two_wheeler, rate_four_wheeler, is_active, effective_from, effective_until, created_at'
       )
       .order('charge_name', { ascending: true })
       .order('effective_from', { ascending: false });
 
     if (error) throw new Error(error.message);
 
-    const charges = ((data ?? []) as ChargeRow[]).map((c) => ({
-      ...c,
-      charge_id: Number(c.charge_id),
-      rate: Number(c.rate),
-    }));
+    const charges = ((data ?? []) as ChargeRow[]).map(normalizeCharge);
     return NextResponse.json({ charges }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     return NextResponse.json(
@@ -95,7 +176,7 @@ export async function POST(request: NextRequest) {
       const { data: prevData, error: prevError } = await admin
         .from('maintenance_charges')
         .select(
-          'charge_id, charge_name, charge_type, calculation_type, rate, is_active, effective_from, effective_until, created_at'
+          'charge_id, charge_name, charge_type, calculation_type, rate, rate_1bhk_owner, rate_1bhk_tenant, rate_2bhk_owner, rate_2bhk_tenant, rate_two_wheeler, rate_four_wheeler, is_active, effective_from, effective_until, created_at'
         )
         .eq('charge_id', parsed.data.previous_charge_id)
         .maybeSingle();
@@ -131,8 +212,14 @@ export async function POST(request: NextRequest) {
     const payload = {
       charge_name: (previousCharge?.charge_name ?? parsed.data.charge_name).trim(),
       charge_type: previousCharge?.charge_type ?? parsed.data.charge_type,
-      calculation_type: previousCharge?.calculation_type ?? parsed.data.calculation_type,
-      rate: parsed.data.rate,
+      calculation_type: 'Profile_And_Vehicle',
+      rate: 0,
+      rate_1bhk_owner: parsed.data.rate_1bhk_owner,
+      rate_1bhk_tenant: parsed.data.rate_1bhk_tenant,
+      rate_2bhk_owner: parsed.data.rate_2bhk_owner,
+      rate_2bhk_tenant: parsed.data.rate_2bhk_tenant,
+      rate_two_wheeler: parsed.data.rate_two_wheeler,
+      rate_four_wheeler: parsed.data.rate_four_wheeler,
       effective_from: parsed.data.effective_from,
       is_active: parsed.data.is_active,
     };
@@ -141,7 +228,7 @@ export async function POST(request: NextRequest) {
       .from('maintenance_charges')
       .insert(payload)
       .select(
-        'charge_id, charge_name, charge_type, calculation_type, rate, is_active, effective_from, effective_until, created_at'
+        'charge_id, charge_name, charge_type, calculation_type, rate, rate_1bhk_owner, rate_1bhk_tenant, rate_2bhk_owner, rate_2bhk_tenant, rate_two_wheeler, rate_four_wheeler, is_active, effective_from, effective_until, created_at'
       )
       .single();
 
@@ -169,14 +256,19 @@ export async function POST(request: NextRequest) {
       data.charge_id,
       {
         chargeName: payload.charge_name,
-        rate: payload.rate,
+        rate_1bhk_owner: payload.rate_1bhk_owner,
+        rate_1bhk_tenant: payload.rate_1bhk_tenant,
+        rate_2bhk_owner: payload.rate_2bhk_owner,
+        rate_2bhk_tenant: payload.rate_2bhk_tenant,
+        rate_two_wheeler: payload.rate_two_wheeler,
+        rate_four_wheeler: payload.rate_four_wheeler,
         effectiveFrom: payload.effective_from,
         previousChargeId: previousCharge?.charge_id ?? null,
       }
     );
 
     return NextResponse.json(
-      { ok: true, charge: { ...data, charge_id: Number(data.charge_id), rate: Number(data.rate) } },
+      { ok: true, charge: normalizeCharge(data as ChargeRow) },
       { status: 201 }
     );
   } catch (error) {

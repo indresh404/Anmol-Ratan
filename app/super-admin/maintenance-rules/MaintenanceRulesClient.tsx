@@ -15,24 +15,51 @@ import {
 } from 'lucide-react';
 import { PageHeader } from '@/components/super-admin/PageHeader';
 import { StatusBadge } from '@/components/super-admin/StatusBadge';
-import { formatINR } from '@/lib/super-admin/money';
+import { formatINR, rupeesToPaise } from '@/lib/super-admin/money';
 
 interface Charge {
   charge_id: number;
   charge_name: string;
   charge_type: 'Common' | 'Dependent';
-  calculation_type: 'Fixed_Per_Flat' | 'Per_BHK' | 'Per_Vehicle';
+  calculation_type: 'Fixed_Per_Flat' | 'Per_BHK' | 'Per_Vehicle' | 'Profile_And_Vehicle';
   rate: number;
+  rate_1bhk_owner: number;
+  rate_1bhk_tenant: number;
+  rate_2bhk_owner: number;
+  rate_2bhk_tenant: number;
+  rate_two_wheeler: number;
+  rate_four_wheeler: number;
   is_active: boolean;
   effective_from: string;
   effective_until: string | null;
   created_at: string;
 }
 
-const CALC_LABEL: Record<Charge['calculation_type'], string> = {
-  Fixed_Per_Flat: 'Fixed per flat',
-  Per_BHK: 'Per BHK',
-  Per_Vehicle: 'Per vehicle',
+type RateField =
+  | 'rate_1bhk_owner'
+  | 'rate_1bhk_tenant'
+  | 'rate_2bhk_owner'
+  | 'rate_2bhk_tenant'
+  | 'rate_two_wheeler'
+  | 'rate_four_wheeler';
+type RateInputs = Record<RateField, string>;
+
+const RATE_FIELDS: { key: RateField; label: string }[] = [
+  { key: 'rate_1bhk_owner', label: '1 BHK owner' },
+  { key: 'rate_1bhk_tenant', label: '1 BHK rent/tenant' },
+  { key: 'rate_2bhk_owner', label: '2 BHK owner' },
+  { key: 'rate_2bhk_tenant', label: '2 BHK rent/tenant' },
+  { key: 'rate_two_wheeler', label: 'Per 2-wheeler' },
+  { key: 'rate_four_wheeler', label: 'Per 4-wheeler' },
+];
+
+const EMPTY_RATES: RateInputs = {
+  rate_1bhk_owner: '',
+  rate_1bhk_tenant: '',
+  rate_2bhk_owner: '',
+  rate_2bhk_tenant: '',
+  rate_two_wheeler: '',
+  rate_four_wheeler: '',
 };
 
 function todayString(): string {
@@ -45,6 +72,37 @@ function nextDay(date: string): string {
   return d.toISOString().slice(0, 10);
 }
 
+function formatRate(rupees: number): string {
+  return formatINR(rupeesToPaise(rupees));
+}
+
+function ChargeRateInputs({
+  rates,
+  onChange,
+}: {
+  rates: RateInputs;
+  onChange: (field: RateField, value: string) => void;
+}) {
+  return (
+    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+      {RATE_FIELDS.map(({ key, label }) => (
+        <div key={key}>
+          <label className="block text-xs font-medium text-slate-700 mb-1">{label} (₹)</label>
+          <input
+            type="number"
+            min={0}
+            step="0.01"
+            value={rates[key]}
+            onChange={(e) => onChange(key, e.target.value)}
+            className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100"
+            placeholder="0"
+          />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function MaintenanceRulesClient() {
   const [charges, setCharges] = useState<Charge[]>([]);
   const [loading, setLoading] = useState(true);
@@ -55,13 +113,12 @@ export function MaintenanceRulesClient() {
   const [addOpen, setAddOpen] = useState(false);
   const [name, setName] = useState('');
   const [chargeType, setChargeType] = useState<'Common' | 'Dependent'>('Common');
-  const [calcType, setCalcType] = useState<Charge['calculation_type']>('Fixed_Per_Flat');
-  const [rate, setRate] = useState('');
+  const [rates, setRates] = useState<RateInputs>({ ...EMPTY_RATES });
   const [effectiveFrom, setEffectiveFrom] = useState(todayString());
   const [active, setActive] = useState(true);
 
   const [revising, setRevising] = useState<Charge | null>(null);
-  const [newRate, setNewRate] = useState('');
+  const [revisedRates, setRevisedRates] = useState<RateInputs>({ ...EMPTY_RATES });
   const [reviseFrom, setReviseFrom] = useState(todayString());
 
   const [saving, setSaving] = useState(false);
@@ -95,8 +152,7 @@ export function MaintenanceRulesClient() {
   function openAdd() {
     setName('');
     setChargeType('Common');
-    setCalcType('Fixed_Per_Flat');
-    setRate('');
+    setRates({ ...EMPTY_RATES });
     setEffectiveFrom(todayString());
     setActive(true);
     setFormError('');
@@ -105,7 +161,14 @@ export function MaintenanceRulesClient() {
 
   function openRevise(charge: Charge) {
     setRevising(charge);
-    setNewRate(String(charge.rate));
+    setRevisedRates({
+      rate_1bhk_owner: String(charge.rate_1bhk_owner),
+      rate_1bhk_tenant: String(charge.rate_1bhk_tenant),
+      rate_2bhk_owner: String(charge.rate_2bhk_owner),
+      rate_2bhk_tenant: String(charge.rate_2bhk_tenant),
+      rate_two_wheeler: String(charge.rate_two_wheeler),
+      rate_four_wheeler: String(charge.rate_four_wheeler),
+    });
     const suggested = todayString();
     setReviseFrom(suggested > charge.effective_from ? suggested : nextDay(charge.effective_from));
     setFormError('');
@@ -122,8 +185,7 @@ export function MaintenanceRulesClient() {
         body: JSON.stringify({
           charge_name: name,
           charge_type: chargeType,
-          calculation_type: calcType,
-          rate,
+          ...rates,
           effective_from: effectiveFrom,
           is_active: active,
         }),
@@ -152,8 +214,7 @@ export function MaintenanceRulesClient() {
         body: JSON.stringify({
           charge_name: revising.charge_name,
           charge_type: revising.charge_type,
-          calculation_type: revising.calculation_type,
-          rate: newRate,
+          ...revisedRates,
           effective_from: reviseFrom,
           is_active: true,
           previous_charge_id: revising.charge_id,
@@ -287,8 +348,7 @@ export function MaintenanceRulesClient() {
                 <tr>
                   <th className="text-left font-medium px-5 py-3">Charge</th>
                   <th className="text-left font-medium px-4 py-3">Type</th>
-                  <th className="text-left font-medium px-4 py-3">Calculation</th>
-                  <th className="text-right font-medium px-4 py-3">Rate</th>
+                  <th className="text-left font-medium px-4 py-3">Configured rates</th>
                   <th className="text-left font-medium px-4 py-3">Effective Period</th>
                   <th className="text-left font-medium px-4 py-3">Status</th>
                   <th className="text-right font-medium px-5 py-3">Actions</th>
@@ -309,9 +369,14 @@ export function MaintenanceRulesClient() {
                         {c.charge_type}
                       </span>
                     </td>
-                    <td className="px-4 py-3.5 text-slate-600">{CALC_LABEL[c.calculation_type]}</td>
-                    <td className="px-4 py-3.5 text-right font-semibold text-slate-900">
-                      {formatINR(c.rate)}
+                    <td className="px-4 py-3.5 text-xs text-slate-600">
+                      <div className="grid grid-cols-2 gap-x-3 gap-y-1 min-w-[250px]">
+                        {RATE_FIELDS.map(({ key, label }) => (
+                          <span key={key}>
+                            {label}: <strong className="text-slate-800">{formatRate(c[key])}</strong>
+                          </span>
+                        ))}
+                      </div>
                     </td>
                     <td className="px-4 py-3.5 text-xs text-slate-500 whitespace-nowrap">
                       {c.effective_from} → {c.effective_until ?? 'ongoing'}
@@ -357,11 +422,13 @@ export function MaintenanceRulesClient() {
 
       {addOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
             <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
               <div>
                 <h2 className="text-base font-semibold text-slate-900">Add Maintenance Charge</h2>
-                <p className="text-xs text-slate-500 mt-0.5">Define a new charge category and its rate.</p>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Enter the rate for each flat type and vehicle category.
+                </p>
               </div>
               <button type="button" onClick={() => setAddOpen(false)} className="text-slate-400 hover:text-slate-700">
                 <X className="w-5 h-5" />
@@ -384,7 +451,7 @@ export function MaintenanceRulesClient() {
                   placeholder="e.g. Sink Fund"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">Charge type</label>
                   <select
@@ -397,33 +464,6 @@ export function MaintenanceRulesClient() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Calculation</label>
-                  <select
-                    value={calcType}
-                    onChange={(e) => setCalcType(e.target.value as Charge['calculation_type'])}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100"
-                  >
-                    <option value="Fixed_Per_Flat">Fixed per flat</option>
-                    <option value="Per_BHK">Per BHK</option>
-                    <option value="Per_Vehicle">Per vehicle</option>
-                  </select>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Rate (₹)</label>
-                  <input
-                    required
-                    type="number"
-                    min={0}
-                    step="0.01"
-                    value={rate}
-                    onChange={(e) => setRate(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100"
-                    placeholder="300"
-                  />
-                </div>
-                <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">Effective from</label>
                   <input
                     required
@@ -434,6 +474,13 @@ export function MaintenanceRulesClient() {
                   />
                 </div>
               </div>
+              <div>
+                <p className="text-xs font-semibold text-slate-700 mb-2">Rates (₹)</p>
+                <ChargeRateInputs
+                  rates={rates}
+                  onChange={(field, value) => setRates((current) => ({ ...current, [field]: value }))}
+                />
+              </div>
               <label className="flex items-center gap-2 text-sm text-slate-700">
                 <input
                   type="checkbox"
@@ -443,12 +490,6 @@ export function MaintenanceRulesClient() {
                 />
                 Active for new bills
               </label>
-              {calcType === 'Per_Vehicle' && (
-                <p className="text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
-                  For vehicle charges, include &quot;Two&quot;/&quot;2&quot; or &quot;Four&quot;/&quot;4&quot; in the charge
-                  name so bill generation uses the correct vehicle count.
-                </p>
-              )}
               <div className="flex items-center justify-end gap-2 pt-2">
                 <button
                   type="button"
@@ -473,12 +514,12 @@ export function MaintenanceRulesClient() {
 
       {revising && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
             <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
               <div>
                 <h2 className="text-base font-semibold text-slate-900">Revise Rate</h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  {revising.charge_name} · current rate {formatINR(revising.rate)}
+                  {revising.charge_name} · set replacement rates
                 </p>
               </div>
               <button type="button" onClick={() => setRevising(null)} className="text-slate-400 hover:text-slate-700">
@@ -495,19 +536,13 @@ export function MaintenanceRulesClient() {
                 The existing rate record will end the day before the new effective date and remain preserved for
                 historical bills.
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">New rate (₹)</label>
-                  <input
-                    required
-                    type="number"
-                    min={0}
-                    step="0.01"
-                    value={newRate}
-                    onChange={(e) => setNewRate(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100"
-                  />
-                </div>
+              <div className="space-y-4">
+                <ChargeRateInputs
+                  rates={revisedRates}
+                  onChange={(field, value) =>
+                    setRevisedRates((current) => ({ ...current, [field]: value }))
+                  }
+                />
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">Effective from</label>
                   <input

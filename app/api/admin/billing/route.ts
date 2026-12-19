@@ -4,6 +4,7 @@ import { getAdminSession } from '@/lib/admin/auth';
 import { fetchAllPaginated } from '@/lib/admin/pagination';
 import { computeBillStatus, isVerifiedPaymentStatus } from '@/lib/admin/calculations';
 import { defaultBillDueDate, syncOverdueLateFees } from '@/lib/billing/interest';
+import { calculateMaintenanceChargeAmount } from '@/lib/super-admin/money';
 
 export async function GET() {
   try {
@@ -218,16 +219,20 @@ export async function POST(request: NextRequest) {
       flatQuery = flatQuery.eq('wing', wing);
     }
 
-    const [
-      { data: flats, error: flatErr },
-      { data: activeAssigns },
-      { data: existingBills },
-    ] = await Promise.all([
+    const [flatsRes, assignmentsRes, detailsRes, chargesRes, existingBillsRes] = await Promise.all([
       flatQuery,
       supabase
         .from('flat_assignments')
-        .select('assignment_id, flat_id, approval_status, ended_at')
+        .select('assignment_id, resident_id, flat_id, approval_status, ended_at')
         .is('ended_at', null),
+      supabase
+        .from('resident_details')
+        .select('resident_id, occupancy_type, two_wheeler_count, four_wheeler_count'),
+      supabase
+        .from('maintenance_charges')
+        .select(
+          'charge_id, charge_name, calculation_type, rate, rate_1bhk_owner, rate_1bhk_tenant, rate_2bhk_owner, rate_2bhk_tenant, rate_two_wheeler, rate_four_wheeler, is_active, effective_from, effective_until'
+        ),
       supabase
         .from('maintenance_bills')
         .select('flat_id')
@@ -235,45 +240,133 @@ export async function POST(request: NextRequest) {
         .eq('billing_month', billingMonth),
     ]);
 
-    if (flatErr) {
-      return NextResponse.json({ error: flatErr.message }, { status: 500 });
-    }
-
-    const existingFlatIds = new Set((existingBills || []).map((b) => b.flat_id));
-    const assignByFlat = new Map<number, number>();
-    for (const a of activeAssigns || []) {
-      if (String(a.approval_status || '').toLowerCase() === 'approved') {
-        assignByFlat.set(a.flat_id, a.assignment_id);
+    for (const result of [flatsRes, assignmentsRes, detailsRes, chargesRes, existingBillsRes]) {
+      if (result.error) {
+        return NextResponse.json({ error: result.error.message }, { status: 500 });
       }
     }
 
-    const rows = (flats || [])
-      .filter((f) => !existingFlatIds.has(f.flat_id) && assignByFlat.has(f.flat_id))
-      .map((f) => {
-        const baseRupees = f.bhk === 1 ? 1800 : 2000;
-        return {
-          flat_id: f.flat_id,
-          assignment_id: assignByFlat.get(f.flat_id) as number,
+    const existingFlatIds = new Set((existingBillsRes.data ?? []).map((bill) => bill.flat_id));
+    const detailsByResident = new Map(
+      (detailsRes.data ?? []).map((detail) => [detail.resident_id, detail])
+    );
+    const assignByFlat = new Map<number, NonNullable<typeof assignmentsRes.data>[number]>();
+    for (const assignment of assignmentsRes.data ?? []) {
+      if (String(assignment.approval_status || '').toLowerCase() !== 'approved') continue;
+      const current = assignByFlat.get(assignment.flat_id);
+      const currentOccupancy = current
+        ? detailsByResident.get(current.resident_id)?.occupancy_type
+        : null;
+      const nextOccupancy = detailsByResident.get(assignment.resident_id)?.occupancy_type;
+      if (!current || (currentOccupancy !== 'Owner' && nextOccupancy === 'Owner')) {
+        assignByFlat.set(assignment.flat_id, assignment);
+      }
+    }
+
+    const chargeRows = (chargesRes.data ?? []).map((charge) => {
+      if (charge.calculation_type === 'Profile_And_Vehicle') return charge;
+      const rate = Number(charge.rate);
+      const legacy =
+        charge.calculation_type === 'Per_BHK'
+          ? {
+              rate_1bhk_owner: rate,
+              rate_1bhk_tenant: rate,
+              rate_2bhk_owner: rate * 2,
+              rate_2bhk_tenant: rate * 2,
+              rate_two_wheeler: 0,
+              rate_four_wheeler: 0,
+            }
+          : charge.calculation_type === 'Per_Vehicle'
+            ? {
+                rate_1bhk_owner: 0,
+                rate_1bhk_tenant: 0,
+                rate_2bhk_owner: 0,
+                rate_2bhk_tenant: 0,
+                rate_two_wheeler:
+                  /(two|2|bike)/i.test(charge.charge_name) ||
+                  !/(four|4|car)/i.test(charge.charge_name)
+                    ? rate
+                    : 0,
+                rate_four_wheeler:
+                  /(four|4|car)/i.test(charge.charge_name) ||
+                  !/(two|2|bike)/i.test(charge.charge_name)
+                    ? rate
+                    : 0,
+              }
+            : {
+                rate_1bhk_owner: rate,
+                rate_1bhk_tenant: rate,
+                rate_2bhk_owner: rate,
+                rate_2bhk_tenant: rate,
+                rate_two_wheeler: 0,
+                rate_four_wheeler: 0,
+              };
+      return { ...charge, ...legacy };
+    });
+
+    let inserted = 0;
+    for (const flat of flatsRes.data ?? []) {
+      const assignment = assignByFlat.get(flat.flat_id);
+      if (!assignment || existingFlatIds.has(flat.flat_id)) continue;
+      const details = detailsByResident.get(assignment.resident_id);
+      const items = chargeRows
+        .filter(
+          (charge) =>
+            charge.is_active &&
+            charge.effective_from <= dueDate &&
+            (!charge.effective_until || charge.effective_until >= dueDate)
+        )
+        .map((charge) => {
+          const amount = calculateMaintenanceChargeAmount(
+            charge,
+            flat.bhk,
+            details?.occupancy_type === 'Tenant' ? 'Tenant' : 'Owner',
+            details?.two_wheeler_count ?? 0,
+            details?.four_wheeler_count ?? 0
+          );
+          return {
+            charge_id: charge.charge_id,
+            charge_name: charge.charge_name,
+            quantity: 1,
+            rate: amount,
+            amount,
+          };
+        })
+        .filter((item) => item.amount > 0);
+      if (items.length === 0) continue;
+
+      const baseAmount = Math.round(items.reduce((sum, item) => sum + item.amount, 0) * 100) / 100;
+      const { data: bill, error: billError } = await supabase
+        .from('maintenance_bills')
+        .insert({
+          flat_id: flat.flat_id,
+          assignment_id: assignment.assignment_id,
           billing_month: billingMonth,
           billing_year: billingYear,
-          base_amount: baseRupees,
+          base_amount: baseAmount,
           late_fee: 0,
-          total_amount: baseRupees,
+          total_amount: baseAmount,
           due_date: dueDate,
           status: 'Pending',
-        };
-      });
+        })
+        .select('bill_id')
+        .single();
+      if (billError) {
+        if (billError.code === '23505') continue;
+        return NextResponse.json({ error: billError.message }, { status: 500 });
+      }
 
-    if (rows.length === 0) {
-      return NextResponse.json({ inserted: 0 });
+      const { error: itemsError } = await supabase.from('bill_items').insert(
+        items.map((item) => ({ ...item, bill_id: bill.bill_id }))
+      );
+      if (itemsError) {
+        await supabase.from('maintenance_bills').delete().eq('bill_id', bill.bill_id);
+        return NextResponse.json({ error: itemsError.message }, { status: 500 });
+      }
+      inserted += 1;
     }
 
-    const { error: insertErr } = await supabase.from('maintenance_bills').insert(rows);
-    if (insertErr) {
-      return NextResponse.json({ error: insertErr.message }, { status: 500 });
-    }
-
-    return NextResponse.json({ inserted: rows.length });
+    return NextResponse.json({ inserted });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Failed to generate bills.' },

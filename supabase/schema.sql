@@ -395,9 +395,15 @@ create table public.maintenance_charges (
     check (charge_type in ('Common', 'Dependent')),
   calculation_type text not null
     constraint maintenance_charges_calc_check
-    check (calculation_type in ('Fixed_Per_Flat', 'Per_BHK', 'Per_Vehicle')),
+    check (calculation_type in ('Fixed_Per_Flat', 'Per_BHK', 'Per_Vehicle', 'Profile_And_Vehicle')),
   rate numeric(10, 2) not null
     constraint maintenance_charges_rate_check check (rate >= 0),
+  rate_1bhk_owner numeric(10, 2) not null default 0 check (rate_1bhk_owner >= 0),
+  rate_1bhk_tenant numeric(10, 2) not null default 0 check (rate_1bhk_tenant >= 0),
+  rate_2bhk_owner numeric(10, 2) not null default 0 check (rate_2bhk_owner >= 0),
+  rate_2bhk_tenant numeric(10, 2) not null default 0 check (rate_2bhk_tenant >= 0),
+  rate_two_wheeler numeric(10, 2) not null default 0 check (rate_two_wheeler >= 0),
+  rate_four_wheeler numeric(10, 2) not null default 0 check (rate_four_wheeler >= 0),
   is_active boolean not null default true,
   effective_from date not null default current_date,
   effective_until date,
@@ -407,6 +413,72 @@ create table public.maintenance_charges (
   constraint maintenance_charges_period_check
     check (effective_until is null or effective_until >= effective_from)
 );
+
+-- Existing databases: run this block to upgrade maintenance charges without
+-- rerunning the full fresh-install schema.
+alter table public.maintenance_charges
+  add column if not exists rate_1bhk_owner numeric(10, 2) not null default 0,
+  add column if not exists rate_1bhk_tenant numeric(10, 2) not null default 0,
+  add column if not exists rate_2bhk_owner numeric(10, 2) not null default 0,
+  add column if not exists rate_2bhk_tenant numeric(10, 2) not null default 0,
+  add column if not exists rate_two_wheeler numeric(10, 2) not null default 0,
+  add column if not exists rate_four_wheeler numeric(10, 2) not null default 0;
+
+alter table public.maintenance_charges
+  drop constraint if exists maintenance_charges_calc_check;
+
+alter table public.maintenance_charges
+  drop constraint if exists maintenance_charges_calculation_type_check;
+
+alter table public.maintenance_charges
+  add constraint maintenance_charges_calc_check
+  check (calculation_type in ('Fixed_Per_Flat', 'Per_BHK', 'Per_Vehicle', 'Profile_And_Vehicle'));
+
+update public.maintenance_charges
+set
+  rate_1bhk_owner = case
+    when calculation_type = 'Per_BHK' then rate
+    when calculation_type = 'Per_Vehicle' then 0
+    else rate
+  end,
+  rate_1bhk_tenant = case
+    when calculation_type = 'Per_BHK' then rate
+    when calculation_type = 'Per_Vehicle' then 0
+    else rate
+  end,
+  rate_2bhk_owner = case
+    when calculation_type = 'Per_BHK' then rate * 2
+    when calculation_type = 'Per_Vehicle' then 0
+    else rate
+  end,
+  rate_2bhk_tenant = case
+    when calculation_type = 'Per_BHK' then rate * 2
+    when calculation_type = 'Per_Vehicle' then 0
+    else rate
+  end,
+  rate_two_wheeler = case
+    when calculation_type = 'Per_Vehicle' and lower(charge_name) ~ '(two|2|bike)' then rate
+    when calculation_type = 'Per_Vehicle' and lower(charge_name) !~ '(four|4|car)' then rate
+    else 0
+  end,
+  rate_four_wheeler = case
+    when calculation_type = 'Per_Vehicle' and lower(charge_name) ~ '(four|4|car)' then rate
+    when calculation_type = 'Per_Vehicle' and lower(charge_name) !~ '(two|2|bike)' then rate
+    else 0
+  end
+where calculation_type <> 'Profile_And_Vehicle'
+  and rate_1bhk_owner = 0
+  and rate_1bhk_tenant = 0
+  and rate_2bhk_owner = 0
+  and rate_2bhk_tenant = 0
+  and rate_two_wheeler = 0
+  and rate_four_wheeler = 0;
+
+grant select, insert, update, delete
+  on table public.maintenance_charges
+  to service_role;
+
+notify pgrst, 'reload schema';
 
 create index idx_maintenance_charges_active_period
   on public.maintenance_charges (is_active, effective_from, effective_until);
@@ -751,22 +823,6 @@ create index idx_auth_audit_logs_target_user on public.auth_audit_logs (target_u
 create index idx_auth_audit_logs_target_email on public.auth_audit_logs (lower(target_email));
 
 -- ============================================================================
--- DEFAULT MAINTENANCE CHARGE CATEGORIES (example configuration)
--- ============================================================================
-insert into public.maintenance_charges
-  (charge_name, charge_type, calculation_type, rate, is_active, effective_from)
-values
-  ('Repair Fund', 'Common', 'Fixed_Per_Flat', 390.00, true, current_date),
-  ('Sinking Fund', 'Common', 'Fixed_Per_Flat', 130.00, true, current_date),
-  ('Cultural Fund', 'Common', 'Fixed_Per_Flat', 100.00, true, current_date),
-  ('Maintenance Charges', 'Common', 'Fixed_Per_Flat', 1060.00, true, current_date),
-  ('Parking Charges', 'Common', 'Fixed_Per_Flat', 0.00, true, current_date),
-  ('Insurance Charges', 'Common', 'Fixed_Per_Flat', 0.00, true, current_date),
-  ('Non Occupancy Charges', 'Common', 'Fixed_Per_Flat', 0.00, true, current_date),
-  ('Water Charges', 'Common', 'Fixed_Per_Flat', 120.00, true, current_date),
-  ('Other Charges', 'Common', 'Fixed_Per_Flat', 0.00, true, current_date);
-
--- ============================================================================
 -- TRANSACTIONAL BUSINESS FUNCTIONS
 -- ============================================================================
 
@@ -802,7 +858,7 @@ begin
   v_period_start := make_date(p_billing_year, p_billing_month, 1);
 
   for v_assignment in
-    select fa.assignment_id, fa.flat_id, f.bhk,
+    select fa.assignment_id, fa.resident_id, fa.flat_id, f.bhk, rd.occupancy_type,
            rd.two_wheeler_count, rd.four_wheeler_count
     from public.flat_assignments fa
     join public.flats f on f.flat_id = fa.flat_id
@@ -842,16 +898,42 @@ begin
             when lower(v_charge.charge_name) ~ '(four|4|car)' then v_assignment.four_wheeler_count
             else v_assignment.two_wheeler_count + v_assignment.four_wheeler_count
           end
+        when 'Profile_And_Vehicle' then 1
         else 0
       end;
 
       if v_quantity > 0 then
-        v_amount := round(v_quantity * v_charge.rate, 2);
+        if v_charge.calculation_type = 'Profile_And_Vehicle' then
+          v_amount := round(
+            case
+              when v_assignment.bhk = 1 then
+                case
+                  when v_assignment.occupancy_type = 'Owner'
+                    then v_charge.rate_1bhk_owner
+                  else v_charge.rate_1bhk_tenant
+                end
+              else
+                case
+                  when v_assignment.occupancy_type = 'Owner'
+                    then v_charge.rate_2bhk_owner
+                  else v_charge.rate_2bhk_tenant
+                end
+            end
+            + v_assignment.two_wheeler_count * v_charge.rate_two_wheeler
+            + v_assignment.four_wheeler_count * v_charge.rate_four_wheeler,
+            2
+          );
+        else
+          v_amount := round(v_quantity * v_charge.rate, 2);
+        end if;
+        if v_amount <= 0 then
+          continue;
+        end if;
         insert into public.bill_items
           (bill_id, charge_id, charge_name, quantity, rate, amount)
         values
           (v_bill_id, v_charge.charge_id, v_charge.charge_name,
-           v_quantity, v_charge.rate, v_amount);
+           v_quantity, case when v_quantity = 1 then v_amount else v_charge.rate end, v_amount);
         v_total := v_total + v_amount;
       end if;
     end loop;

@@ -38,6 +38,7 @@ export interface PortalPayment {
   payment_method: "UPI" | "Bank Transfer" | "Cash";
   transaction_id: string | null;
   payment_proof: string | null;
+  payment_proof_uploaded_at?: string | null;
   payment_date: string;
   status: "Pending" | "Approved" | "Rejected";
   rejection_reason: string | null;
@@ -103,7 +104,7 @@ export interface SubmitPaymentInput {
   amount: number;
   payment_method: "UPI" | "Bank Transfer" | "Cash";
   transaction_id?: string;
-  payment_proof?: string;
+  payment_proof: File;
   payment_date: string;
 }
 
@@ -174,13 +175,21 @@ export function useResidentPortal() {
         } = await supabase.auth.getSession();
         if (!session) return { ok: false, error: "Please sign in again." };
 
+        const formData = new FormData();
+        formData.append("action", "submit_payment");
+        formData.append("bill_id", String(input.bill_id));
+        formData.append("amount", String(input.amount));
+        formData.append("payment_method", input.payment_method);
+        formData.append("transaction_id", input.transaction_id || "");
+        formData.append("payment_date", input.payment_date);
+        formData.append("payment_proof", input.payment_proof, input.payment_proof.name);
+
         const res = await fetch("/api/resident/portal", {
           method: "POST",
           headers: {
-            "Content-Type": "application/json",
             Authorization: `Bearer ${session.access_token}`,
           },
-          body: JSON.stringify({ action: "submit_payment", ...input }),
+          body: formData,
         });
         const json = await res.json();
         if (!res.ok) return { ok: false, error: json?.error || "Failed to submit payment." };

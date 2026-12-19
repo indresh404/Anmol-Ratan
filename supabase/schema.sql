@@ -53,10 +53,6 @@ create table public.users (
   constraint users_phone_unique unique (phone)
 );
 
-create unique index uq_users_one_super_admin
-  on public.users ((type))
-  where type = 'super_admin';
-
 create index idx_users_type_status on public.users (type, status);
 create index idx_users_email_lower on public.users (lower(email));
 
@@ -156,8 +152,23 @@ create table public.resident_details (
   two_wheeler_count integer not null default 0
     constraint resident_details_two_wheeler_check check (two_wheeler_count >= 0),
   four_wheeler_count integer not null default 0
-    constraint resident_details_four_wheeler_check check (four_wheeler_count >= 0)
+    constraint resident_details_four_wheeler_check check (four_wheeler_count >= 0),
+  registration_status text not null default 'Pending'
+    constraint resident_details_reg_status_check
+    check (registration_status in ('Pending', 'Approved', 'Rejected')),
+  rejection_reason text,
+  reviewed_by uuid references public.users (user_id) on delete set null,
+  reviewed_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
 );
+
+create index idx_resident_details_reg_status
+  on public.resident_details (registration_status);
+
+create trigger trg_resident_details_updated_at
+  before update on public.resident_details
+  for each row execute function public.set_updated_at();
 
 create function public.guard_resident_details_role()
 returns trigger
@@ -494,6 +505,7 @@ create table public.payments (
     constraint payments_method_check check (payment_method in ('UPI', 'Bank Transfer', 'Cash')),
   transaction_id text,
   payment_proof text,
+  payment_proof_uploaded_at timestamptz,
   payment_date date not null default current_date,
   status text not null default 'Pending'
     constraint payments_status_check check (status in ('Pending', 'Approved', 'Rejected')),
@@ -590,6 +602,7 @@ begin
      or new.payment_method <> old.payment_method
      or new.transaction_id is distinct from old.transaction_id
      or new.payment_proof is distinct from old.payment_proof
+     or new.payment_proof_uploaded_at is distinct from old.payment_proof_uploaded_at
      or new.payment_date <> old.payment_date
      or new.submitted_at <> old.submitted_at then
     raise exception 'Submitted payment details are immutable; only review status can change.'
@@ -1083,27 +1096,11 @@ revoke all on function public.sync_bill_status_after_payment_review() from publi
 revoke all on function public.guard_users_client_write() from public, anon, authenticated;
 revoke all on function public.guard_resident_details_role() from public, anon, authenticated;
 
--- Ask PostgREST to pick up the new schema immediately.
-notify pgrst, 'reload schema';
-
-
 -- ============================================================================
--- CONSOLIDATED ADMIN & RESIDENT EXTENSIONS (posts, post_votes, resident_details, expenses, payment RPCs)
+-- SUPPORTING TABLES: POSTS, POST_VOTES, EXPENSES, ANNOUNCEMENTS
+-- (merged from the admin/resident branches)
 -- ============================================================================
-
--- 1. Registration status on resident_details (replaces resident_registration_requests)
-alter table if exists public.resident_details
-  add column if not exists registration_status text not null default 'Pending'
-    constraint resident_details_reg_status_check check (registration_status in ('Pending', 'Approved', 'Rejected')),
-  add column if not exists rejection_reason text,
-  add column if not exists reviewed_by uuid references public.users (user_id) on delete set null,
-  add column if not exists reviewed_at timestamptz;
-
-create index if not exists idx_resident_details_reg_status
-  on public.resident_details (registration_status);
-
--- 2. Unified posts table (replaces announcements & discrepancy_requests)
-create table if not exists public.posts (
+create table public.posts (
   id uuid primary key default gen_random_uuid(),
   post_type text not null
     constraint posts_type_check check (post_type in ('ANNOUNCEMENT', 'PROBLEM')),
@@ -1124,13 +1121,13 @@ create table if not exists public.posts (
   updated_at timestamptz not null default now()
 );
 
-create index if not exists idx_posts_type_status on public.posts (post_type, status, created_at desc);
+create index idx_posts_type_status on public.posts (post_type, status, created_at desc);
 
-alter table public.posts enable row level security;
-revoke all on public.posts from anon, authenticated;
+create trigger trg_posts_updated_at
+  before update on public.posts
+  for each row execute function public.set_updated_at();
 
--- 3. Problem upvoting table
-create table if not exists public.post_votes (
+create table public.post_votes (
   id uuid primary key default gen_random_uuid(),
   post_id uuid not null references public.posts (id) on delete cascade,
   resident_id uuid not null references public.users (user_id) on delete cascade,
@@ -1138,13 +1135,9 @@ create table if not exists public.post_votes (
   constraint uq_post_votes_post_resident unique (post_id, resident_id)
 );
 
-create index if not exists idx_post_votes_post_id on public.post_votes (post_id);
+create index idx_post_votes_post_id on public.post_votes (post_id);
 
-alter table public.post_votes enable row level security;
-revoke all on public.post_votes from anon, authenticated;
-
--- 4. Society expenses
-create table if not exists public.expenses (
+create table public.expenses (
   id uuid primary key default gen_random_uuid(),
   expense_code text not null unique,
   category text not null,
@@ -1160,13 +1153,124 @@ create table if not exists public.expenses (
   updated_at timestamptz not null default now()
 );
 
-create index if not exists idx_expenses_date on public.expenses (expense_date desc);
+create index idx_expenses_date on public.expenses (expense_date desc);
 
+create trigger trg_expenses_updated_at
+  before update on public.expenses
+  for each row execute function public.set_updated_at();
+
+create table public.announcements (
+  id uuid primary key default gen_random_uuid(),
+  title text not null,
+  message text not null,
+  scope text not null default 'All Residents',
+  status text not null default 'PUBLISHED'
+    constraint announcements_status_check check (status in ('PUBLISHED', 'DRAFT')),
+  created_by uuid references public.users (user_id) on delete set null,
+  published_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index idx_announcements_published_at on public.announcements (published_at desc);
+
+create trigger trg_announcements_updated_at
+  before update on public.announcements
+  for each row execute function public.set_updated_at();
+
+-- ============================================================================
+-- SUPPORTING TABLE: RESIDENT_REGISTRATION_REQUESTS
+-- Used by the admin request approval workflow.
+-- ============================================================================
+create table public.resident_registration_requests (
+  id uuid primary key default gen_random_uuid(),
+  full_name text not null,
+  email text not null,
+  phone text not null,
+  flat_id bigint references public.flats (flat_id) on delete set null,
+  occupancy_type text not null default 'Owner'
+    constraint resident_registration_requests_occupancy_check
+    check (occupancy_type in ('Owner', 'Tenant')),
+  status text not null default 'Pending'
+    constraint resident_registration_requests_status_check
+    check (status in ('Pending', 'Approved', 'Rejected')),
+  rejection_reason text,
+  reviewed_by uuid references public.users (user_id) on delete set null,
+  reviewed_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index idx_resident_registration_requests_status
+  on public.resident_registration_requests (status, created_at desc);
+create index idx_resident_registration_requests_email
+  on public.resident_registration_requests (lower(email));
+
+create trigger trg_resident_registration_requests_updated_at
+  before update on public.resident_registration_requests
+  for each row execute function public.set_updated_at();
+
+-- ============================================================================
+-- SUPPORTING TABLE: SOCIETY_DOCUMENTS
+-- Metadata for PDFs stored in the private `society-documents` bucket.
+-- ============================================================================
+create table public.society_documents (
+  document_id bigint generated always as identity primary key,
+  document_name text not null
+    constraint society_documents_name_check
+    check (length(btrim(document_name)) between 2 and 160),
+  description text not null default '',
+  category text not null
+    constraint society_documents_category_check
+    check (category in ('Legal', 'Financial', 'Meetings', 'Notices', 'Rules', 'Other')),
+  storage_path text not null unique,
+  original_filename text not null,
+  mime_type text not null default 'application/pdf'
+    constraint society_documents_mime_check check (mime_type = 'application/pdf'),
+  file_size_bytes bigint not null
+    constraint society_documents_size_check check (file_size_bytes between 1 and 20971520),
+  uploaded_by uuid not null references public.users (user_id) on delete restrict,
+  uploaded_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index idx_society_documents_category on public.society_documents (category);
+create index idx_society_documents_uploaded_at on public.society_documents (uploaded_at desc);
+
+create trigger trg_society_documents_updated_at
+  before update on public.society_documents
+  for each row execute function public.set_updated_at();
+
+-- RLS for supporting tables. Browser clients have no write access; server routes
+-- use the service-role client after role verification.
+alter table public.posts enable row level security;
+alter table public.post_votes enable row level security;
 alter table public.expenses enable row level security;
-revoke all on public.expenses from anon, authenticated;
+alter table public.announcements enable row level security;
+alter table public.resident_registration_requests enable row level security;
+alter table public.society_documents enable row level security;
 
--- 5. Atomic Payment RPCs (consistent capitalized 'Approved' status)
-create or replace function public.admin_record_offline_payment(
+revoke all on public.posts, public.post_votes, public.expenses, public.announcements,
+  public.resident_registration_requests, public.society_documents
+  from anon, authenticated;
+
+grant select, insert, update, delete on public.posts to service_role;
+grant select, insert, update, delete on public.post_votes to service_role;
+grant select, insert, update, delete on public.expenses to service_role;
+grant select, insert, update, delete on public.announcements to service_role;
+grant select, insert, update, delete on public.resident_registration_requests to service_role;
+grant select, insert, update, delete on public.society_documents to service_role;
+
+-- Admin and Super Admin may read document metadata through the API; writes are
+-- performed only by server routes and are additionally restricted to Super Admin.
+create policy "Admins read society documents"
+  on public.society_documents for select to authenticated
+  using (public.is_admin());
+
+-- ============================================================================
+-- TRANSACTIONAL PAYMENT RPCs (matching the current Pending/Approved/Rejected schema)
+-- ============================================================================
+create function public.admin_record_offline_payment(
   p_bill_id bigint,
   p_resident_id uuid,
   p_amount numeric,
@@ -1191,6 +1295,15 @@ begin
     raise exception 'Amount must be positive';
   end if;
 
+  if not exists (
+    select 1 from public.users
+    where user_id = p_admin_id
+      and type in ('admin', 'super_admin')
+      and status = 'active'
+  ) then
+    raise exception 'Only an active authorized admin can record a payment.';
+  end if;
+
   select total_amount, status
     into v_total_amount, v_bill_status
     from public.maintenance_bills
@@ -1209,7 +1322,7 @@ begin
     into v_verified_sum
     from public.payments
    where bill_id = p_bill_id
-     and lower(trim(coalesce(status, ''))) in ('approved', 'verified', 'paid');
+     and status = 'Approved';
 
   v_remaining := greatest(0, coalesce(v_total_amount, 0) - v_verified_sum);
 
@@ -1217,24 +1330,33 @@ begin
     raise exception 'Amount exceeds remaining balance of %', round(v_remaining, 2);
   end if;
 
+  -- The payment validation trigger requires new rows to begin as Pending.
   insert into public.payments (
     resident_id, bill_id, amount, payment_method, transaction_id,
-    payment_date, status, verified_by, verified_at
+    payment_date, status
   ) values (
     p_resident_id, p_bill_id, p_amount, p_payment_method, p_transaction_id,
-    p_payment_date, 'Approved', p_admin_id, now()
+    p_payment_date, 'Pending'
   )
   returning payment_id into v_payment_id;
 
+  update public.payments
+     set status = 'Approved',
+         verified_by = p_admin_id,
+         verified_at = now()
+   where payment_id = v_payment_id;
+
   if (v_verified_sum + p_amount) >= coalesce(v_total_amount, 0) then
-    update public.maintenance_bills set status = 'paid' where bill_id = p_bill_id;
+    update public.maintenance_bills
+       set status = 'Paid'
+     where bill_id = p_bill_id;
   end if;
 
   return v_payment_id;
 end;
 $$;
 
-create or replace function public.admin_approve_payment(
+create function public.admin_approve_payment(
   p_payment_id bigint,
   p_admin_id uuid
 )
@@ -1262,7 +1384,7 @@ begin
     raise exception 'Payment not found';
   end if;
 
-  if lower(trim(coalesce(v_pay_status, ''))) not in ('pending', 'submitted') then
+  if v_pay_status <> 'Pending' then
     raise exception 'Payment has already been %', lower(coalesce(v_pay_status, 'processed'));
   end if;
 
@@ -1276,16 +1398,12 @@ begin
     raise exception 'Associated bill not found';
   end if;
 
-  if lower(coalesce(v_bill_status, '')) = 'cancelled' then
-    raise exception 'Cannot approve payment for a cancelled bill';
-  end if;
-
   select coalesce(sum(amount), 0)
     into v_verified_sum
     from public.payments
    where bill_id = v_bill_id
      and payment_id <> p_payment_id
-     and lower(trim(coalesce(status, ''))) in ('approved', 'verified', 'paid');
+     and status = 'Approved';
 
   v_remaining := greatest(0, coalesce(v_total_amount, 0) - v_verified_sum);
 
@@ -1300,7 +1418,9 @@ begin
    where payment_id = p_payment_id;
 
   if (v_verified_sum + v_amount) >= coalesce(v_total_amount, 0) then
-    update public.maintenance_bills set status = 'paid' where bill_id = p_bill_id;
+    update public.maintenance_bills
+       set status = 'Paid'
+     where bill_id = v_bill_id;
   end if;
 end;
 $$;
@@ -1310,3 +1430,82 @@ grant execute on function public.admin_record_offline_payment(bigint, uuid, nume
 
 revoke all on function public.admin_approve_payment(bigint, uuid) from public, anon, authenticated;
 grant execute on function public.admin_approve_payment(bigint, uuid) to service_role;
+
+-- ============================================================================
+-- PRIVATE STORAGE POLICIES
+-- Buckets must already exist in Supabase Storage:
+--   payment-proofs      (private, 5 MB, image/jpeg, image/png, image/webp)
+--   society-documents   (private, 20 MB, application/pdf)
+-- Server routes upload/view using the service-role client after auth checks.
+-- These policies protect any direct authenticated Storage requests too.
+-- ============================================================================
+create policy "payment_proofs_resident_read_own"
+  on storage.objects for select to authenticated
+  using (
+    bucket_id = 'payment-proofs'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+create policy "payment_proofs_admin_read_all"
+  on storage.objects for select to authenticated
+  using (
+    bucket_id = 'payment-proofs'
+    and public.is_admin()
+  );
+
+create policy "payment_proofs_resident_insert_own"
+  on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'payment-proofs'
+    and (storage.foldername(name))[1] = auth.uid()::text
+    and (storage.foldername(name))[2] ~ '^bill-[0-9]+$'
+  );
+
+create policy "payment_proofs_admin_manage"
+  on storage.objects for all to authenticated
+  using (
+    bucket_id = 'payment-proofs'
+    and public.is_admin()
+  )
+  with check (
+    bucket_id = 'payment-proofs'
+    and public.is_admin()
+  );
+
+create policy "society_documents_admin_read"
+  on storage.objects for select to authenticated
+  using (
+    bucket_id = 'society-documents'
+    and public.is_admin()
+  );
+
+create policy "society_documents_super_admin_insert"
+  on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'society-documents'
+    and public.is_super_admin()
+  );
+
+create policy "society_documents_super_admin_update"
+  on storage.objects for update to authenticated
+  using (
+    bucket_id = 'society-documents'
+    and public.is_super_admin()
+  )
+  with check (
+    bucket_id = 'society-documents'
+    and public.is_super_admin()
+  );
+
+create policy "society_documents_super_admin_delete"
+  on storage.objects for delete to authenticated
+  using (
+    bucket_id = 'society-documents'
+    and public.is_super_admin()
+  );
+
+-- Ensure sequences created above are usable by the server-side service role.
+grant usage, select on all sequences in schema public to service_role;
+
+-- Ask PostgREST to pick up the complete schema immediately.
+notify pgrst, 'reload schema';

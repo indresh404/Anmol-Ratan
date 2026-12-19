@@ -103,6 +103,10 @@ body {
     visibility: hidden !important;
   }
 
+  body *:not(:has(.print-area)):not(.print-area):not(.print-area *) {
+    display: none !important;
+  }
+
   .print-area,
   .print-area * {
     visibility: visible !important;

@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, Receipt } from "lucide-react";
+import { AlertCircle, Download, Printer, Receipt } from "lucide-react";
 import ResidentShell from "@/components/resident/ResidentShell";
 import { useResidentPortal } from "@/components/resident/useResidentPortal";
 import { SOCIETY, formatBillDate, formatBillMonth } from "@/lib/society";
@@ -36,7 +36,24 @@ export default function CurrentMaintenancePage() {
         {loading && !data ? (
           <div className="h-[620px] rounded-[20px] border border-slate-200 bg-white animate-pulse" />
         ) : data && latestBill ? (
-          <section className="print-area mx-auto w-full max-w-[820px] bg-white text-black border border-slate-400 shadow-xs font-[Arial,Helvetica,sans-serif]">
+          <>
+            <div className="no-print mx-auto w-full max-w-[820px] flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-2 min-h-[40px] rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                <Printer className="w-4 h-4" /> Print Bill
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-2 min-h-[40px] rounded-xl bg-[#2563EB] px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+              >
+                <Download className="w-4 h-4" /> Download PDF
+              </button>
+            </div>
+            <section className="print-area mx-auto w-full max-w-[820px] bg-white text-black border border-slate-400 shadow-xs font-[Arial,Helvetica,sans-serif]">
             <div className="p-5 sm:p-8">
               {/* Society header */}
               <header className="text-center">
@@ -211,6 +228,7 @@ export default function CurrentMaintenancePage() {
               </p>
             </div>
           </section>
+          </>
         ) : data ? (
           <section className="rounded-[20px] border border-slate-200 bg-white p-10 text-center shadow-xs">
             <Receipt className="w-10 h-10 text-slate-300 mx-auto" />

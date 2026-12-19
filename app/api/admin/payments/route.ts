@@ -120,7 +120,15 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const billId = Number(body?.billId);
     const amountRupees = Number(body?.amountRupees);
-    const paymentMethod = String(body?.paymentMethod || '').trim().toLowerCase();
+    const methodInput = String(body?.paymentMethod || '').trim().toUpperCase();
+    const paymentMethod =
+      methodInput === 'UPI'
+        ? 'UPI'
+        : methodInput === 'CASH'
+          ? 'Cash'
+          : methodInput === 'CHEQUE' || methodInput === 'BANK_TRANSFER' || methodInput === 'BANK TRANSFER'
+            ? 'Bank Transfer'
+            : '';
     const paymentDate = String(body?.paymentDate || new Date().toISOString().slice(0, 10));
     const transactionId = String(body?.transactionId || '').trim() || null;
 

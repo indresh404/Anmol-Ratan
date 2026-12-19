@@ -10,6 +10,7 @@ import {
   Receipt,
   MessageSquare,
   UserPlus,
+  FolderOpen,
   LogOut,
   X,
 } from 'lucide-react';
@@ -27,6 +28,7 @@ export const ALL_ADMIN_NAV_ITEMS: AdminNavItem[] = [
   { label: 'Bills & Dues', href: '/admin/billing', icon: FileText },
   { label: 'Payments', href: '/admin/payments', icon: CreditCard },
   { label: 'Expenses & Reports', href: '/admin/expenses', icon: Receipt },
+  { label: 'Society Documents', href: '/admin/documents', icon: FolderOpen },
   { label: 'Requests & Notices', href: '/admin/requests-notices', icon: MessageSquare },
 ];
 

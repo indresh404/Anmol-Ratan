@@ -14,6 +14,8 @@ import {
   Printer,
   Receipt,
   ShieldCheck,
+  Trash2,
+  Upload,
   X,
 } from "lucide-react";
 import ResidentShell from "@/components/resident/ResidentShell";
@@ -25,6 +27,12 @@ import {
   type PortalPayment,
 } from "@/components/resident/useResidentPortal";
 import { SOCIETY } from "@/lib/society";
+import {
+  PAYMENT_PROOF_ACCEPT,
+  PAYMENT_PROOF_MAX_BYTES,
+  PAYMENT_PROOF_MIME_TYPES,
+  formatFileSize,
+} from "@/lib/storage/constants";
 
 type MonthStatus = "Paid" | "Overdue" | "Pending" | "Verification" | "NoBill";
 type FilterStatus = "All" | MonthStatus;
@@ -194,8 +202,17 @@ export default function PendingMaintenancePage() {
   const [paymentDate, setPaymentDate] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [modalError, setModalError] = useState("");
+  const [proofFile, setProofFile] = useState<File | null>(null);
+  const [proofPreview, setProofPreview] = useState("");
 
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const proofInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    return () => {
+      if (proofPreview) URL.revokeObjectURL(proofPreview);
+    };
+  }, [proofPreview]);
 
   useEffect(() => {
     if (!yearDropdownOpen) return;
@@ -303,6 +320,31 @@ export default function PendingMaintenancePage() {
     }
   }
 
+  function clearProof() {
+    setProofFile(null);
+    setProofPreview("");
+    if (proofInputRef.current) proofInputRef.current.value = "";
+  }
+
+  function handleProofSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const extOk = /\.(jpe?g|png|webp)$/i.test(file.name);
+    if (!extOk || (file.type && !(PAYMENT_PROOF_MIME_TYPES as readonly string[]).includes(file.type.toLowerCase()))) {
+      setModalError("Payment screenshot must be a JPG, JPEG, PNG or WEBP image.");
+      e.target.value = "";
+      return;
+    }
+    if (file.size > PAYMENT_PROOF_MAX_BYTES) {
+      setModalError("Payment screenshot must be 5 MB or smaller.");
+      e.target.value = "";
+      return;
+    }
+    setModalError("");
+    setProofFile(file);
+    setProofPreview(URL.createObjectURL(file));
+  }
+
   function openPayModal(record: MonthRecord) {
     if (!record.bill) return;
     setPayBill(record.bill);
@@ -311,6 +353,9 @@ export default function PendingMaintenancePage() {
     setTransactionId("");
     setPaymentDate(today);
     setModalError("");
+    setProofFile(null);
+    setProofPreview("");
+    if (proofInputRef.current) proofInputRef.current.value = "";
   }
 
   async function handleSubmitPayment(e: React.FormEvent) {
@@ -325,6 +370,10 @@ export default function PendingMaintenancePage() {
       setModalError(`Maximum payable for this bill is ${formatCurrency(payBill.bill_outstanding)}.`);
       return;
     }
+    if (!proofFile) {
+      setModalError("Upload a payment screenshot (JPG, PNG or WEBP, max 5 MB).");
+      return;
+    }
     setSubmitting(true);
     setModalError("");
     const result = await submitPayment({
@@ -332,6 +381,7 @@ export default function PendingMaintenancePage() {
       amount: numericAmount,
       payment_method: method,
       transaction_id: transactionId.trim() || undefined,
+      payment_proof: proofFile,
       payment_date: paymentDate,
     });
     setSubmitting(false);
@@ -340,6 +390,7 @@ export default function PendingMaintenancePage() {
       return;
     }
     setPayBill(null);
+    clearProof();
     setSuccess(result.message || "Payment submitted for verification.");
   }
 
@@ -772,11 +823,25 @@ export default function PendingMaintenancePage() {
                               key={payment.payment_id}
                               className="flex flex-wrap items-center justify-between gap-2 text-xs px-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-white"
                             >
-                              <span className="text-[var(--text-secondary)]">
-                                {formatDate(payment.payment_date)} · {payment.payment_method}
-                                {payment.transaction_id ? ` · ${payment.transaction_id}` : ""}
-                              </span>
-                              <span className="flex items-center gap-2">
+                              <div className="min-w-0 flex-1 basis-full sm:basis-auto">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="text-[var(--text-secondary)]">
+                                    {formatDate(payment.payment_date)} · {payment.payment_method}
+                                    {payment.transaction_id ? ` · ${payment.transaction_id}` : ""}
+                                  </span>
+                                  {payment.payment_proof && (
+                                    <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+                                      Screenshot attached
+                                    </span>
+                                  )}
+                                </div>
+                                {payment.status === "Rejected" && payment.rejection_reason && (
+                                  <p className="mt-1 text-[11px] text-red-600">
+                                    Rejection reason: {payment.rejection_reason}
+                                  </p>
+                                )}
+                              </div>
+                              <span className="flex items-center gap-2 shrink-0">
                                 <span className="font-semibold tabular-nums">
                                   {formatCurrency(payment.amount)}
                                 </span>
@@ -875,7 +940,7 @@ export default function PendingMaintenancePage() {
         {/* Payment Modal */}
         {payBill && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50">
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md">
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md max-h-[92vh] overflow-y-auto">
               <div className="px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-3">
                 <div>
                   <h2 className="text-base font-semibold text-slate-900">Submit Payment</h2>
@@ -885,7 +950,10 @@ export default function PendingMaintenancePage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setPayBill(null)}
+                  onClick={() => {
+                    setPayBill(null);
+                    clearProof();
+                  }}
                   disabled={submitting}
                   className="text-slate-400 hover:text-slate-700 disabled:opacity-50"
                 >
@@ -950,10 +1018,87 @@ export default function PendingMaintenancePage() {
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100"
                   />
                 </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Payment screenshot <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    ref={proofInputRef}
+                    type="file"
+                    accept={PAYMENT_PROOF_ACCEPT}
+                    onChange={handleProofSelect}
+                    disabled={submitting}
+                    className="sr-only"
+                  />
+                  {!proofFile ? (
+                    <button
+                      type="button"
+                      onClick={() => proofInputRef.current?.click()}
+                      disabled={submitting}
+                      className="w-full rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 py-5 text-center hover:border-[#2563EB] hover:bg-blue-50/40 disabled:opacity-60 transition-colors"
+                    >
+                      <Upload className="w-5 h-5 mx-auto text-slate-500" />
+                      <span className="mt-1.5 block text-xs font-semibold text-slate-700">
+                        Choose payment screenshot
+                      </span>
+                      <span className="mt-0.5 block text-[11px] text-slate-500">
+                        JPG, JPEG, PNG or WEBP · Maximum 5 MB
+                      </span>
+                    </button>
+                  ) : (
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-slate-800 truncate">
+                            {proofFile.name}
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            {formatFileSize(proofFile.size)} · Ready to upload
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => proofInputRef.current?.click()}
+                            disabled={submitting}
+                            className="px-2 py-1 rounded-md border border-slate-300 bg-white text-[11px] font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                          >
+                            Replace
+                          </button>
+                          <button
+                            type="button"
+                            onClick={clearProof}
+                            disabled={submitting}
+                            aria-label="Remove selected screenshot"
+                            className="p-1.5 rounded-md border border-red-200 bg-white text-red-600 hover:bg-red-50 disabled:opacity-50"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                      {proofPreview && (
+                        <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={proofPreview}
+                            alt="Payment screenshot preview"
+                            className="w-full max-h-48 object-contain"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  <p className="mt-1.5 text-[11px] text-slate-500">
+                    Uploading a screenshot does not confirm payment. An admin must verify it.
+                  </p>
+                </div>
                 <div className="flex items-center justify-end gap-2 pt-1">
                   <button
                     type="button"
-                    onClick={() => setPayBill(null)}
+                    onClick={() => {
+                      setPayBill(null);
+                      clearProof();
+                    }}
                     disabled={submitting}
                     className="px-4 py-2 rounded-lg border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                   >
@@ -965,7 +1110,7 @@ export default function PendingMaintenancePage() {
                     className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#2563EB] text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-60"
                   >
                     {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
-                    {submitting ? "Submitting..." : "Submit Payment"}
+                    {submitting ? "Uploading & submitting..." : "Submit Payment"}
                   </button>
                 </div>
               </form>

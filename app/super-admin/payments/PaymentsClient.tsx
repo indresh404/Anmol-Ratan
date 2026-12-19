@@ -5,7 +5,9 @@ import {
   AlertTriangle,
   CheckCircle2,
   CreditCard,
+  Eye,
   Loader2,
+  Maximize2,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -75,6 +77,11 @@ export function PaymentsClient() {
   const [rejecting, setRejecting] = useState<Payment | null>(null);
   const [reason, setReason] = useState('');
   const [modalError, setModalError] = useState('');
+  const [proofViewer, setProofViewer] = useState<Payment | null>(null);
+  const [proofUrl, setProofUrl] = useState('');
+  const [proofLoading, setProofLoading] = useState(false);
+  const [proofError, setProofError] = useState('');
+  const [fullProofUrl, setFullProofUrl] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -166,17 +173,48 @@ export function PaymentsClient() {
     }
   }
 
+  async function loadProofFor(payment: Payment) {
+    setFullProofUrl('');
+    setProofUrl('');
+    setProofError('');
+    if (!payment.payment_proof) {
+      setProofLoading(false);
+      setProofError('No screenshot was attached to this payment.');
+      return;
+    }
+    setProofLoading(true);
+    try {
+      const res = await fetch(`/api/super-admin/payments/${payment.payment_id}/proof`, {
+        cache: 'no-store',
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json?.error || 'Failed to load payment screenshot.');
+      setProofUrl(String(json.url || ''));
+    } catch (err) {
+      setProofError(err instanceof Error ? err.message : 'Failed to load payment screenshot.');
+    } finally {
+      setProofLoading(false);
+    }
+  }
+
+  function openProof(payment: Payment) {
+    setProofViewer(payment);
+    void loadProofFor(payment);
+  }
+
   function openReject(payment: Payment) {
     setRejecting(payment);
     setApproving(null);
     setReason('');
     setModalError('');
+    void loadProofFor(payment);
   }
 
   function openApprove(payment: Payment) {
     setApproving(payment);
     setRejecting(null);
     setModalError('');
+    void loadProofFor(payment);
   }
 
   return (
@@ -319,9 +357,15 @@ export function PaymentsClient() {
                       <p className="font-medium text-slate-700">{p.payment_method}</p>
                       <p className="mt-0.5 break-all">{p.transaction_id || 'No reference ID'}</p>
                       {p.payment_proof ? (
-                        <p className="mt-0.5 break-all text-slate-400">Proof: {p.payment_proof}</p>
+                        <button
+                          type="button"
+                          onClick={() => openProof(p)}
+                          className="mt-1 inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                        >
+                          <Eye className="w-3 h-3" /> View Screenshot
+                        </button>
                       ) : (
-                        <p className="mt-0.5 text-slate-400">No screenshot path</p>
+                        <p className="mt-1 text-slate-400">No screenshot attached</p>
                       )}
                     </td>
                     <td className="px-4 py-3.5 text-xs text-slate-600">
@@ -375,7 +419,7 @@ export function PaymentsClient() {
 
       {approving && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-sm p-5">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md p-5">
             <div className="flex items-start gap-3">
               <div className="w-10 h-10 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
                 <ShieldCheck className="w-5 h-5" />
@@ -389,6 +433,35 @@ export function PaymentsClient() {
                   payments fully cover its total.
                 </p>
               </div>
+            </div>
+            <p className="mt-0.5 text-xs text-slate-600">
+              {approving.bill_period} · {approving.resident_email}
+            </p>
+            <div className="mt-3 rounded-lg border border-slate-200 p-3">
+              <p className="text-xs font-semibold text-slate-800 mb-2">Payment Screenshot</p>
+              {proofLoading ? (
+                <div className="flex items-center gap-2 py-5 text-xs text-slate-500">
+                  <Loader2 className="w-4 h-4 animate-spin" /> Loading secure screenshot...
+                </div>
+              ) : proofError ? (
+                <p className="text-xs text-red-600">{proofError}</p>
+              ) : proofUrl ? (
+                <button
+                  type="button"
+                  onClick={() => setFullProofUrl(proofUrl)}
+                  className="relative block w-full overflow-hidden rounded-lg border border-slate-200 bg-slate-50 cursor-zoom-in"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={proofUrl}
+                    alt="Payment screenshot preview"
+                    className="max-h-56 w-full object-contain"
+                  />
+                  <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-md bg-slate-900/75 px-2 py-1 text-[10px] font-medium text-white">
+                    <Maximize2 className="w-3 h-3" /> Open full size
+                  </span>
+                </button>
+              ) : null}
             </div>
             {modalError && (
               <div className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
@@ -448,6 +521,13 @@ export function PaymentsClient() {
                   {modalError}
                 </div>
               )}
+              <button
+                type="button"
+                onClick={() => openProof(rejecting)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                <Eye className="w-3.5 h-3.5" /> View Payment Screenshot
+              </button>
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
                   Rejection reason <span className="text-red-500">*</span>
@@ -482,6 +562,89 @@ export function PaymentsClient() {
               </div>
             </form>
           </div>
+        </div>
+      )}
+
+      {proofViewer && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 p-4">
+          <div className="w-full max-w-3xl rounded-2xl border border-slate-200 bg-white shadow-xl">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">Payment Screenshot</h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {proofViewer.resident_name} · {proofViewer.flat_label} · {formatINR(proofViewer.amount)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setProofViewer(null);
+                  setFullProofUrl('');
+                }}
+                className="text-slate-400 hover:text-slate-700"
+                aria-label="Close screenshot"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-5">
+              {proofLoading ? (
+                <div className="flex items-center justify-center gap-2 py-16 text-sm text-slate-500">
+                  <Loader2 className="w-4 h-4 animate-spin" /> Loading secure screenshot...
+                </div>
+              ) : proofError ? (
+                <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                  {proofError}
+                </div>
+              ) : proofUrl ? (
+                <div className="space-y-3">
+                  <div className="flex justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50 p-2">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={proofUrl}
+                      alt="Payment screenshot submitted by resident"
+                      className="max-h-[70vh] w-auto max-w-full object-contain"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-[11px] text-slate-400">
+                      Loaded through a temporary signed URL after admin authorization.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setFullProofUrl(proofUrl)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                      <Maximize2 className="w-3.5 h-3.5" /> Full Size
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {fullProofUrl && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/90 p-4"
+          onClick={() => setFullProofUrl('')}
+        >
+          <button
+            type="button"
+            onClick={() => setFullProofUrl('')}
+            aria-label="Close full-size screenshot"
+            className="absolute right-4 top-4 rounded-full bg-white/10 p-2 text-white hover:bg-white/20"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={fullProofUrl}
+            alt="Full-size payment screenshot"
+            className="max-h-[92vh] max-w-[96vw] rounded-lg object-contain shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          />
         </div>
       )}
     </div>

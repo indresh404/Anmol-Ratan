@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { verifySupabaseAccessToken } from "@/lib/supabase/server";
 import { MONTH_NAMES } from "@/lib/society";
+import { removePaymentProof, uploadPaymentProof } from "@/lib/storage/payment-proofs";
 
 interface UserRow {
   user_id: string;
@@ -68,6 +69,7 @@ interface PaymentRow {
   payment_method: string;
   transaction_id: string | null;
   payment_proof: string | null;
+  payment_proof_uploaded_at: string | null;
   payment_date: string;
   status: string;
   rejection_reason: string | null;
@@ -80,7 +82,6 @@ const submitPaymentSchema = z.object({
   amount: z.coerce.number().positive("Enter a valid payment amount."),
   payment_method: z.enum(["UPI", "Bank Transfer", "Cash"]),
   transaction_id: z.string().trim().max(120).optional().or(z.literal("")),
-  payment_proof: z.string().trim().max(2000).optional().or(z.literal("")),
   payment_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a valid payment date."),
 });
 
@@ -137,7 +138,7 @@ export async function GET(req: NextRequest) {
       admin
         .from("payments")
         .select(
-          "payment_id, bill_id, resident_id, amount, payment_method, transaction_id, payment_proof, payment_date, status, rejection_reason, submitted_at"
+          "payment_id, bill_id, resident_id, amount, payment_method, transaction_id, payment_proof, payment_proof_uploaded_at, payment_date, status, rejection_reason, submitted_at"
         )
         .eq("resident_id", authUser.id)
         .order("submitted_at", { ascending: false }),
@@ -268,6 +269,7 @@ export async function GET(req: NextRequest) {
           payment_method: payment.payment_method,
           transaction_id: payment.transaction_id,
           payment_proof: payment.payment_proof,
+          payment_proof_uploaded_at: payment.payment_proof_uploaded_at,
           payment_date: payment.payment_date,
           status: payment.status,
           rejection_reason: payment.rejection_reason,
@@ -332,6 +334,7 @@ export async function GET(req: NextRequest) {
           payment_method: payment.payment_method,
           transaction_id: payment.transaction_id,
           payment_proof: payment.payment_proof,
+          payment_proof_uploaded_at: payment.payment_proof_uploaded_at,
           payment_date: payment.payment_date,
           status: payment.status,
           rejection_reason: payment.rejection_reason,
@@ -360,10 +363,35 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const parsed = submitPaymentSchema.safeParse(await req.json());
+    const contentType = req.headers.get("content-type")?.toLowerCase() ?? "";
+    if (!contentType.includes("multipart/form-data")) {
+      return NextResponse.json(
+        { error: "A payment screenshot is required. Submit the form as multipart/form-data." },
+        { status: 400 }
+      );
+    }
+
+    const form = await req.formData();
+    const parsed = submitPaymentSchema.safeParse({
+      action: form.get("action"),
+      bill_id: form.get("bill_id"),
+      amount: form.get("amount"),
+      payment_method: form.get("payment_method"),
+      transaction_id: form.get("transaction_id") || "",
+      payment_date: form.get("payment_date"),
+    });
     if (!parsed.success) {
       return NextResponse.json(
         { error: parsed.error.issues[0]?.message || "Invalid payment details." },
+        { status: 400 }
+      );
+    }
+
+    const proofEntry = form.get("payment_proof");
+    const proofFile = proofEntry instanceof File ? proofEntry : null;
+    if (!proofFile || proofFile.size <= 0) {
+      return NextResponse.json(
+        { error: "Payment screenshot is required." },
         { status: 400 }
       );
     }
@@ -440,6 +468,16 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Payment date cannot be in the future." }, { status: 400 });
     }
 
+    const upload = await uploadPaymentProof(admin, authUser.id, parsed.data.bill_id, proofFile);
+    if (!upload.ok) {
+      const status = /not configured/i.test(upload.error)
+        ? 503
+        : /Could not upload/i.test(upload.error)
+          ? 500
+          : 400;
+      return NextResponse.json({ error: upload.error }, { status });
+    }
+
     const { data: inserted, error: insertError } = await admin
       .from("payments")
       .insert({
@@ -448,17 +486,27 @@ export async function POST(req: NextRequest) {
         amount: parsed.data.amount,
         payment_method: parsed.data.payment_method,
         transaction_id: parsed.data.transaction_id || null,
-        payment_proof: parsed.data.payment_proof || null,
+        payment_proof: upload.path,
+        payment_proof_uploaded_at: new Date().toISOString(),
         payment_date: parsed.data.payment_date,
         status: "Pending",
       })
       .select("payment_id")
       .single();
-    if (insertError) throw new Error(insertError.message);
+
+    if (insertError) {
+      // Never keep an orphaned upload when the payment row could not be saved.
+      await removePaymentProof(admin, upload.path);
+      const friendly =
+        insertError.code === "23505"
+          ? "A payment is already pending verification for this bill."
+          : insertError.message || "Failed to submit payment.";
+      return NextResponse.json({ error: friendly }, { status: insertError.code === "23505" ? 409 : 400 });
+    }
 
     return NextResponse.json({
       ok: true,
-      message: "Payment details submitted for Super Admin verification.",
+      message: "Payment details and screenshot submitted for verification.",
       payment_id: Number(inserted.payment_id),
     });
   } catch (error) {

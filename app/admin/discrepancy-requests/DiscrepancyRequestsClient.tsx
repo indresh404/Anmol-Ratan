@@ -4,13 +4,14 @@ import { useEffect, useState } from 'react';
 import { MessageSquare, X, Check } from 'lucide-react';
 import { PageHeader } from '@/components/super-admin/PageHeader';
 import { StatusBadge } from '@/components/super-admin/StatusBadge';
-import { DiscrepancyRequest, DiscrepancyStatus } from '@/lib/admin/types';
+import { DiscrepancyRequest } from '@/lib/admin/types';
 
 export function DiscrepancyRequestsClient() {
   const [requests, setRequests] = useState<DiscrepancyRequest[]>([]);
   const [selected, setSelected] = useState<DiscrepancyRequest | null>(null);
-  const [responseText, setResponseText] = useState('');
-  const [newStatus, setNewStatus] = useState<DiscrepancyStatus>('UNDER_REVIEW');
+  const [newStatus, setNewStatus] = useState<'UNDER_REVIEW' | 'RESOLVED'>('UNDER_REVIEW');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
   const [notice, setNotice] = useState('');
 
   useEffect(() => {
@@ -28,44 +29,49 @@ export function DiscrepancyRequestsClient() {
 
   function openDetail(req: DiscrepancyRequest) {
     setSelected(req);
-    setResponseText(req.adminResponse || '');
-    setNewStatus(req.status);
+    setErrorMsg('');
+    setNewStatus(req.status === 'RESOLVED' ? 'RESOLVED' : 'UNDER_REVIEW');
   }
 
   async function handleUpdate(e: React.FormEvent) {
     e.preventDefault();
-    if (!selected) return;
-    const res = await fetch('/api/admin/discrepancy-requests', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'same-origin',
-      body: JSON.stringify({
-        id: selected.id,
-        status: newStatus,
-        adminResponse: responseText.trim() || undefined,
-      }),
-    });
-    if (res.ok) {
-      setRequests((prev) =>
-        prev.map((r) =>
-          r.id === selected.id
-            ? { ...r, status: newStatus, adminResponse: responseText.trim() || undefined }
-            : r
-        )
-      );
-      setNotice(`Updated request ${selected.requestId} to ${newStatus.replace('_', ' ')}.`);
-    } else {
-      setNotice('Failed to update request.');
+    if (!selected || isSubmitting) return;
+    setIsSubmitting(true);
+    setErrorMsg('');
+    try {
+      const res = await fetch('/api/admin/discrepancy-requests', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          id: selected.id,
+          status: newStatus,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok) {
+        setRequests((prev) =>
+          prev.map((r) => (r.id === selected.id ? { ...r, status: newStatus } : r))
+        );
+        const label = newStatus === 'RESOLVED' ? 'Solved' : 'Under Review';
+        setNotice(`Updated request ${selected.requestId} to ${label}.`);
+        setSelected(null);
+        setTimeout(() => setNotice(''), 3500);
+      } else {
+        setErrorMsg(data?.error || 'Failed to update request.');
+      }
+    } catch {
+      setErrorMsg('Network error while updating request.');
+    } finally {
+      setIsSubmitting(false);
     }
-    setSelected(null);
-    setTimeout(() => setNotice(''), 3500);
   }
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Resident Requests & Complaints"
-        description="Review questions from residents about their bills or payments and send a reply"
+        description="Track and update the resolution status of resident-raised problems"
       />
 
       {notice && (
@@ -99,6 +105,9 @@ export function DiscrepancyRequestsClient() {
                     </p>
                   </td>
                   <td className="py-3 px-4 text-xs text-slate-700">{req.category}</td>
+                  <td className="py-3 px-4 text-xs font-semibold text-slate-900">
+                    {(req as DiscrepancyRequest & { upvotes?: number }).upvotes ?? 0}
+                  </td>
                   <td className="py-3 px-4 text-xs text-slate-500">{req.relatedRef}</td>
                   <td className="py-3 px-4 text-xs text-slate-500">{req.submittedDate}</td>
                   <td className="py-3 px-4">
@@ -155,28 +164,17 @@ export function DiscrepancyRequestsClient() {
                 <label className="block text-xs font-medium text-slate-700 mb-1">Status</label>
                 <select
                   value={newStatus}
-                  onChange={(e) => setNewStatus(e.target.value as DiscrepancyStatus)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm bg-white"
+                  onChange={(e) => setNewStatus(e.target.value as 'UNDER_REVIEW' | 'RESOLVED')}
+                  disabled={isSubmitting}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm bg-white disabled:opacity-60"
                 >
-                  <option value="OPEN">Open</option>
                   <option value="UNDER_REVIEW">Under Review</option>
-                  <option value="INFO_REQUIRED">Additional Info Required</option>
-                  <option value="RESOLVED">Resolved</option>
-                  <option value="REJECTED">Rejected</option>
+                  <option value="RESOLVED">Solved</option>
                 </select>
               </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Admin Response
-                </label>
-                <textarea
-                  rows={3}
-                  value={responseText}
-                  onChange={(e) => setResponseText(e.target.value)}
-                  placeholder="Write a clear response for the resident..."
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
-                />
-              </div>
+              {errorMsg && (
+                <p className="text-xs text-rose-600 font-medium">{errorMsg}</p>
+              )}
             </div>
 
             <div className="flex justify-end gap-2 pt-2">

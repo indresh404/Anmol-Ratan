@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { PageHeader } from '@/components/super-admin/PageHeader';
 import { StatusBadge } from '@/components/super-admin/StatusBadge';
+import { isPhoneRegistrationEmail } from '@/lib/resident/phone';
 
 interface Assignment {
   assignment_id: number;
@@ -228,7 +229,11 @@ export function FlatManagementClient() {
                   <tr key={a.assignment_id} className="hover:bg-slate-50/60">
                     <td className="px-5 py-3.5">
                       <p className="font-medium text-slate-900">{a.resident_name}</p>
-                      <p className="text-xs text-slate-500">{a.resident_email}</p>
+                      <p className="text-xs text-slate-500">
+                        {isPhoneRegistrationEmail(a.resident_email)
+                          ? 'Phone registration'
+                          : a.resident_email}
+                      </p>
                       <p className="text-xs text-slate-400">{a.resident_phone || 'No phone'}</p>
                     </td>
                     <td className="px-4 py-3.5">
@@ -237,8 +242,11 @@ export function FlatManagementClient() {
                     </td>
                     <td className="px-4 py-3.5">
                       <StatusBadge status={a.occupancy_type} />
-                      <p className="text-xs text-slate-500 mt-1">
-                        2W: {a.two_wheeler_count} · 4W: {a.four_wheeler_count}
+                      <p className="text-xs font-medium text-slate-700 mt-1.5">
+                        Two-Wheeler: {a.two_wheeler_count}
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        Four-Wheeler: {a.four_wheeler_count}
                       </p>
                     </td>
                     <td className="px-4 py-3.5">
@@ -322,6 +330,13 @@ export function FlatManagementClient() {
                     </>
                   )}
                 </p>
+                <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600 space-y-0.5">
+                  <p>Phone: {confirming.assignment.resident_phone || 'Not provided'}</p>
+                  <p>
+                    Vehicles: {confirming.assignment.two_wheeler_count} two-wheeler(s),{' '}
+                    {confirming.assignment.four_wheeler_count} four-wheeler(s)
+                  </p>
+                </div>
               </div>
             </div>
             <div className="flex items-center justify-end gap-2 mt-5">

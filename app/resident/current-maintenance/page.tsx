@@ -1,685 +1,252 @@
-
 "use client";
 
-import { useMemo } from "react";
-import { Printer, FileText, CalendarDays, Building2 } from "lucide-react";
+import { AlertCircle, Download, Printer, Receipt } from "lucide-react";
+import ResidentShell from "@/components/resident/ResidentShell";
+import { BillRecheckButton } from "@/components/resident/BillRecheckButton";
+import { useResidentPortal } from "@/components/resident/useResidentPortal";
+import { SOCIETY, formatBillDate, formatBillMonth } from "@/lib/society";
 
-import ResidentShell, {
-  getResidentSession,
-} from "@/components/resident/ResidentShell";
-
-import {
-  CURRENT_MAINTENANCE_BILLS,
-  PENDING_MAINTENANCE_BILLS,
-  type MaintenanceBill,
-} from "@/components/resident/types";
-
-// ======================================================
-// SOCIETY CONFIGURATION
-// ======================================================
-
-const SOCIETY = {
-  name: "ANMOL RATAN CO-OPERATIVE HOUSING SOCIETY LTD.",
-  address: "Society Address, Mumbai, Maharashtra, India",
-  registration: "Registration No.: Update Registration Number",
-};
-
-const formatCurrency = (amount: number) =>
-  `₹ ${Number(amount || 0).toLocaleString("en-IN", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-
-// ======================================================
-// MAIN PAGE
-// ======================================================
+function amountCell(value: number): string {
+  return value === 0
+    ? "-"
+    : Number(value).toLocaleString("en-IN", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      });
+}
 
 export default function CurrentMaintenancePage() {
-  const resident = useMemo(() => getResidentSession(), []);
+  const { data, loading, error } = useResidentPortal();
 
-  const currentBill: MaintenanceBill = useMemo(() => {
-    const unpaid = CURRENT_MAINTENANCE_BILLS.find(
-      (bill) => bill.status !== "Paid"
-    );
-
-    return (
-      unpaid ??
-      CURRENT_MAINTENANCE_BILLS[0] ?? {
-        id: "curr-dec-2026",
-        month: "December 2026",
-        amount: 3700,
-        dueDate: "15 Dec 2026",
-        status: "Pending",
-        breakdown: [
-          { label: "General Maintenance Charges", amount: 2200 },
-          { label: "Water & Sinking Fund", amount: 850 },
-          { label: "Security & Housekeeping", amount: 650 },
-        ],
-      }
-    );
-  }, []);
-
-  const pastUnpaidBills = useMemo(
-    () =>
-      PENDING_MAINTENANCE_BILLS.filter(
-        (bill) =>
-          bill.id !== currentBill.id && bill.status !== "Paid"
-      ),
-    [currentBill.id]
-  );
-
-  const arrears = useMemo(
-    () =>
-      currentBill.status === "Paid"
-        ? 0
-        : pastUnpaidBills.reduce(
-            (sum, bill) => sum + bill.amount,
-            0
-          ),
-    [currentBill.status, pastUnpaidBills]
-  );
-
-  const isPaid = currentBill.status === "Paid";
-  const currentAmount = currentBill.amount;
-  const interest = 0;
-  const totalDue = isPaid ? 0 : currentAmount + arrears + interest;
-
-  const flatNumber = resident
-    ? `Wing ${resident.wing} - Flat ${resident.flatNumber}`
-    : "Wing A - Flat 101";
-
-  const billNumber = currentBill.id.toUpperCase();
-
-  const handlePrint = () => {
-    window.print();
-  };
+  const latestBill = data?.bills[0] ?? null;
+  const profile = data?.profile ?? null;
+  const flat = data?.assignment?.flat ?? null;
+  const chargeRows = latestBill?.items ?? [];
+  const lastUpdated = latestBill?.generated_at || data?.today || "";
 
   return (
     <ResidentShell>
-      <style jsx global>{`
-        /* ==========================================
-           DOCUMENT BASE
-        ========================================== */
-
-        .maintenance-sheet {
-          font-family: Arial, Helvetica, sans-serif;
-          color: #171717;
-          background: #ffffff;
-          box-sizing: border-box;
-          font-size: 11px;
-        }
-
-        .maintenance-sheet * {
-          box-sizing: border-box;
-        }
-
-        /* ==========================================
-           HEADER
-        ========================================== */
-
-        .society-header-image {
-          width: 100%;
-          height: 24mm;
-          object-fit: contain;
-          object-position: center;
-          display: block;
-        }
-
-        .document-title {
-          font-size: 14px;
-          font-weight: 800;
-          letter-spacing: 2.5px;
-          text-align: center;
-          padding: 6px 24px;
-          border: 1.5px solid #222;
-          display: inline-block;
-        }
-
-        /* ==========================================
-           DETAILS
-        ========================================== */
-
-        .detail-label {
-          color: #737373;
-          font-size: 9px;
-          font-weight: 700;
-          letter-spacing: 0.65px;
-          text-transform: uppercase;
-        }
-
-        .detail-value {
-          color: #171717;
-          font-size: 11px;
-          font-weight: 700;
-          margin-top: 3px;
-        }
-
-        .meta-box {
-          border: 1px solid #dedede;
-          border-radius: 6px;
-          padding: 10px 12px;
-          background: #fafafa;
-        }
-
-        .meta-row {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 8px;
-          padding: 5px 0;
-          font-size: 10px;
-        }
-
-        .meta-row + .meta-row {
-          border-top: 1px solid #e8e8e8;
-        }
-
-        /* ==========================================
-           CHARGES TABLE
-        ========================================== */
-
-        .bill-table {
-          width: 100%;
-          border-collapse: collapse;
-          table-layout: fixed;
-        }
-
-        .bill-table th {
-          background: #f1f3f5;
-          border-top: 1px solid #333;
-          border-bottom: 1px solid #333;
-          padding: 8px 9px;
-          text-align: left;
-          font-size: 10px;
-          font-weight: 700;
-        }
-
-        .bill-table td {
-          padding: 7px 9px;
-          border-bottom: 1px solid #e8e8e8;
-          font-size: 10.5px;
-          line-height: 1.3;
-        }
-
-        .bill-table .amount {
-          text-align: right;
-          white-space: nowrap;
-          font-variant-numeric: tabular-nums;
-        }
-
-        .bill-table tfoot td {
-          border-top: 1px solid #333;
-          border-bottom: 1px solid #333;
-          padding: 8px 9px;
-          font-weight: 800;
-        }
-
-        /* ==========================================
-           SUMMARY
-        ========================================== */
-
-        .summary-card {
-          border: 1px solid #dedede;
-          border-radius: 6px;
-          padding: 11px 12px;
-        }
-
-        .summary-heading {
-          font-size: 9px;
-          font-weight: 800;
-          letter-spacing: 0.9px;
-          text-transform: uppercase;
-          padding-bottom: 7px;
-          border-bottom: 1px solid #e5e5e5;
-          margin-bottom: 8px;
-        }
-
-        .summary-row {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 8px;
-          padding: 4px 0;
-          font-size: 10px;
-        }
-
-        /* ==========================================
-           SIGNATURES
-        ========================================== */
-
-        .signature-image {
-          width: 105px;
-          height: 39px;
-          object-fit: contain;
-          object-position: center bottom;
-          display: block;
-          margin: 0 auto;
-        }
-
-        .signature-label {
-          width: 88%;
-          margin: 1px auto 0;
-          padding-top: 5px;
-          border-top: 1px solid #333;
-          font-size: 9px;
-          font-weight: 700;
-          text-align: center;
-        }
-
-        /* ==========================================
-           PRINT: EXACTLY ONE A4 PAGE
-        ========================================== */
-
-        @media print {
-          @page {
-            size: A4 portrait;
-            margin: 0;
-          }
-
-          html,
-          body {
-            width: 210mm !important;
-            height: 297mm !important;
-            margin: 0 !important;
-            padding: 0 !important;
-            background: #fff !important;
-            overflow: hidden !important;
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-          }
-
-          body * {
-            visibility: hidden !important;
-          }
-
-          .print-root,
-          .print-root * {
-            visibility: visible !important;
-          }
-
-          .no-print {
-            display: none !important;
-          }
-
-          .print-root {
-            position: absolute !important;
-            left: 0 !important;
-            top: 0 !important;
-            width: 210mm !important;
-            height: 297mm !important;
-            max-width: none !important;
-            margin: 0 !important;
-            padding: 9mm 12mm 8mm !important;
-            overflow: hidden !important;
-            border: none !important;
-            border-radius: 0 !important;
-            box-shadow: none !important;
-            page-break-after: avoid !important;
-            page-break-before: avoid !important;
-            break-after: avoid-page !important;
-            break-before: avoid-page !important;
-          }
-
-          .society-header-image {
-            height: 22mm !important;
-          }
-
-          .document-content {
-            width: 100% !important;
-          }
-
-          .bill-table th {
-            background: #f1f3f5 !important;
-          }
-
-          .summary-card,
-          .meta-box,
-          .important-notes {
-            break-inside: avoid !important;
-            page-break-inside: avoid !important;
-          }
-
-          .signature-image {
-            height: 34px !important;
-            width: 100px !important;
-          }
-
-          .signature-label {
-            padding-top: 4px !important;
-          }
-
-          * {
-            animation: none !important;
-            transition: none !important;
-          }
-        }
-      `}</style>
-
-      {/* ==========================================
-          PAGE HEADER / ACTIONS
-      ========================================== */}
-
-      <div className="no-print max-w-5xl mx-auto px-4 sm:px-6 py-5">
-        <div className="flex flex-wrap justify-between items-center gap-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-                <FileText size={18} />
-              </div>
-
-              <div>
-                <h2 className="text-lg font-bold text-[var(--text-primary)]">
-                  Maintenance Bill
-                </h2>
-                <p className="text-xs text-[var(--text-secondary)]">
-                  Official monthly billing statement
-                </p>
-              </div>
-            </div>
+      <div className="space-y-5 sm:space-y-6 text-slate-900">
+        {error && !data && (
+          <div className="flex items-start gap-2 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
+            <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+            {error}
           </div>
+        )}
 
-          <button
-            type="button"
-            onClick={handlePrint}
-            className="inline-flex items-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white px-4 py-2.5 text-sm font-semibold shadow-sm transition-all"
-          >
-            <Printer size={16} />
-            Print A4 Bill
-          </button>
-        </div>
-
-        <div className="mt-4 flex items-center gap-2 rounded-xl border border-blue-100 bg-blue-50/70 px-3 py-2.5 text-xs text-blue-800">
-          <Printer size={14} />
-          <span>
-            Print-ready A4 document · Single page · No receipt section
-          </span>
-        </div>
-      </div>
-
-      {/* ==========================================
-          BILL DOCUMENT
-      ========================================== */}
-
-      <div className="max-w-5xl mx-auto px-3 sm:px-6 pb-8">
-        <main className="print-root maintenance-sheet document-content max-w-[800px] mx-auto rounded-xl border border-gray-200 shadow-sm px-5 py-6 sm:px-9 sm:py-7">
-
-          {/* LETTERHEAD IMAGE */}
-          <header>
-            <img
-              src="/header.jpg"
-              alt="Society official letterhead"
-              className="society-header-image"
-            />
-          </header>
-
-          {/* DOCUMENT TITLE */}
-          <div className="flex justify-center mt-3 mb-5">
-            <h1 className="document-title">
-              MAINTENANCE BILL
-            </h1>
-          </div>
-
-          {/* RESIDENT + BILL DETAILS */}
-          <section className="grid grid-cols-2 gap-5 mb-5">
-
-            <div className="flex flex-col justify-center gap-4">
-              <div>
-                <p className="detail-label">Resident / Flat</p>
-                <p className="detail-value text-[13px]">
-                  {flatNumber}
+        {loading && !data ? (
+          <div className="h-[620px] rounded-[20px] border border-slate-200 bg-white animate-pulse" />
+        ) : data && latestBill ? (
+          <>
+            <div className="no-print mx-auto w-full max-w-[820px] flex flex-wrap justify-end gap-2">
+              <BillRecheckButton
+                bill={latestBill}
+                className="inline-flex items-center gap-2 min-h-[40px] mr-auto rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-100"
+              />
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-2 min-h-[40px] rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                <Printer className="w-4 h-4" /> Print Bill
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-2 min-h-[40px] rounded-xl bg-[#2563EB] px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+              >
+                <Download className="w-4 h-4" /> Download PDF
+              </button>
+            </div>
+            <section className="print-area mx-auto w-full max-w-[820px] bg-white text-black border border-slate-400 shadow-xs font-[Arial,Helvetica,sans-serif]">
+            <div className="p-5 sm:p-8">
+              {/* Society header */}
+              <header className="text-center">
+                <h1 className="text-[17px] sm:text-[20px] font-bold uppercase tracking-[0.02em] leading-tight">
+                  {SOCIETY.name}
+                </h1>
+                <p className="mt-1 text-[11px] font-semibold">
+                  [ Regd. No. {SOCIETY.registrationNo} ]
                 </p>
-              </div>
-
-              <div>
-                <p className="detail-label">Billing Particulars</p>
-                <p className="detail-value">
-                  Maintenance for {currentBill.month}
+                <p className="mt-0.5 text-[10.5px] leading-snug text-black">
+                  {SOCIETY.address}
                 </p>
-              </div>
-            </div>
+              </header>
 
-            <div className="meta-box">
-              <div className="meta-row">
-                <span className="text-gray-500">Bill Number</span>
-                <strong>{billNumber}</strong>
-              </div>
-
-              <div className="meta-row">
-                <span className="text-gray-500">Bill Date</span>
-                <strong>—</strong>
-              </div>
-
-              <div className="meta-row">
-                <span className="text-gray-500">Due Date</span>
-                <strong>{currentBill.dueDate}</strong>
-              </div>
-
-              <div className="meta-row">
-                <span className="text-gray-500">Payment Status</span>
-                <strong
-                  className={
-                    isPaid ? "text-emerald-700" : "text-amber-700"
-                  }
-                >
-                  {isPaid ? "PAID" : "PENDING"}
-                </strong>
-              </div>
-            </div>
-          </section>
-
-          {/* CHARGES */}
-          <section className="mb-5">
-            <div className="flex justify-between items-center mb-2">
-              <h2 className="text-[10px] font-extrabold tracking-wider uppercase">
-                Particulars of Charges
-              </h2>
-
-              <span className="text-[9px] text-gray-500">
-                Amount in INR
-              </span>
-            </div>
-
-            <table className="bill-table">
-              <thead>
-                <tr>
-                  <th style={{ width: "11%" }}>Sr. No.</th>
-                  <th style={{ width: "64%" }}>
-                    Nature of Charges
-                  </th>
-                  <th style={{ width: "25%" }} className="amount">
-                    Amount (₹)
-                  </th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {currentBill.breakdown.map((item, index) => (
-                  <tr key={item.label}>
-                    <td>{index + 1}.</td>
-                    <td>{item.label}</td>
-                    <td className="amount font-semibold">
-                      {formatCurrency(item.amount)}
-                    </td>
-                  </tr>
-                ))}
-
-                {currentBill.breakdown.length === 0 && (
-                  <tr>
-                    <td colSpan={3} className="text-center">
-                      No charges recorded.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-
-              <tfoot>
-                <tr>
-                  <td colSpan={2} className="text-right">
-                    Current Month Total
-                  </td>
-                  <td className="amount">
-                    {formatCurrency(currentAmount)}
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
-          </section>
-
-          {/* ARREARS + TOTAL */}
-          <section className="grid grid-cols-2 gap-3 mb-5">
-
-            <div className="summary-card">
-              <h3 className="summary-heading">
-                Breakup of Arrears
-              </h3>
-
-              <div className="summary-row">
-                <span className="text-gray-600">
-                  Previous Arrears
-                </span>
-                <strong>{formatCurrency(arrears)}</strong>
-              </div>
-
-              <div className="summary-row">
-                <span className="text-gray-600">
-                  Interest Arrears
-                </span>
-                <strong>{formatCurrency(interest)}</strong>
-              </div>
-
-              <div className="summary-row border-t border-gray-200 mt-2 pt-2">
-                <strong>Total Arrears</strong>
-                <strong>{formatCurrency(arrears + interest)}</strong>
-              </div>
-            </div>
-
-            <div className="summary-card">
-              <h3 className="summary-heading">
-                Payment Summary
-              </h3>
-
-              <div className="summary-row">
-                <span className="text-gray-600">Current Bill</span>
-                <strong>{formatCurrency(currentAmount)}</strong>
-              </div>
-
-              <div className="summary-row">
-                <span className="text-gray-600">Arrears</span>
-                <strong>{formatCurrency(arrears)}</strong>
-              </div>
-
-              <div className="summary-row">
-                <span className="text-gray-600">Interest</span>
-                <strong>{formatCurrency(interest)}</strong>
-              </div>
-
-              <div className="border-t-2 border-gray-900 mt-2 pt-2 flex justify-between items-center gap-2">
-                <div>
-                  <p className="font-extrabold text-[11px]">
-                    Amount Due
-                  </p>
-                  <p className="text-[8px] text-gray-500 mt-0.5">
-                    Total payable
-                  </p>
+              {/* Member and bill details */}
+              <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-x-10 gap-y-1.5 text-[11.5px]">
+                <div className="space-y-2">
+                  <div className="flex gap-2">
+                    <span className="w-[74px] shrink-0 font-semibold">Name:</span>
+                    <span className="font-medium">{profile?.name || "Resident"}</span>
+                  </div>
+                  <div className="flex gap-2">
+                    <span className="w-[74px] shrink-0 font-semibold">Flat No.:</span>
+                    <span className="font-medium">
+                      {flat ? `${flat.wing}-${flat.room_no}` : "—"}
+                    </span>
+                  </div>
+                  <div className="flex gap-2">
+                    <span className="w-[74px] shrink-0 font-semibold">Due Date:</span>
+                    <span className="font-medium">{formatBillDate(latestBill.due_date)}</span>
+                  </div>
                 </div>
-
-                <p className="font-extrabold text-[15px] whitespace-nowrap">
-                  {formatCurrency(totalDue)}
-                </p>
+                <div className="space-y-2">
+                  <div className="flex gap-2">
+                    <span className="w-[74px] shrink-0 font-semibold">Bill No.:</span>
+                    <span className="font-medium">{latestBill.bill_id}</span>
+                  </div>
+                  <div className="flex gap-2">
+                    <span className="w-[74px] shrink-0 font-semibold">Bill Date:</span>
+                    <span className="font-medium">{formatBillDate(latestBill.generated_at)}</span>
+                  </div>
+                  <div className="flex gap-2">
+                    <span className="w-[74px] shrink-0 font-semibold">Bill Month:</span>
+                    <span className="font-medium">
+                      {formatBillMonth(latestBill.billing_month, latestBill.billing_year)}
+                    </span>
+                  </div>
+                </div>
               </div>
-            </div>
-          </section>
 
-          {/* AMOUNT + NOTES */}
-          <section className="mb-5">
-            <div className="flex items-center justify-between border-b border-gray-200 pb-2 mb-3">
-              <div>
-                <p className="detail-label">Total Amount Payable</p>
-                <p className="font-extrabold text-[15px] mt-1">
-                  {formatCurrency(totalDue)}
-                </p>
+              {/* Itemized maintenance charges */}
+              <table className="mt-4 w-full border-collapse border border-black table-fixed text-[11px]">
+                <colgroup>
+                  <col className="w-[56px]" />
+                  <col />
+                  <col className="w-[130px]" />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th className="border border-black px-2 py-1.5 text-center font-bold">
+                      Sr. No.
+                    </th>
+                    <th className="border border-black px-3 py-1.5 text-left font-bold">
+                      Particulars
+                    </th>
+                    <th className="border border-black px-3 py-1.5 text-right font-bold">
+                      Amount Rs.
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {chargeRows.map((row, index) => (
+                    <tr key={row.item_id}>
+                      <td className="border border-black px-2 py-[5px] text-center">
+                        {index + 1}
+                      </td>
+                      <td className="border border-black px-3 py-[5px]">{row.charge_name}</td>
+                      <td className="border border-black px-3 py-[5px] text-right tabular-nums">
+                        {amountCell(row.amount)}
+                      </td>
+                    </tr>
+                  ))}
+
+                  <tr className="font-bold">
+                    <td className="border border-black px-2 py-[6px] text-center" />
+                    <td className="border border-black px-3 py-[6px] text-right">
+                      Bill Amount
+                    </td>
+                    <td className="border border-black px-3 py-[6px] text-right tabular-nums">
+                      {amountCell(latestBill.base_amount)}
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td className="border border-black px-2 py-[5px] text-center">
+                      {chargeRows.length + 1}
+                    </td>
+                    <td className="border border-black px-3 py-[5px]">
+                      Interest on Default Dues (Arrears)
+                    </td>
+                    <td className="border border-black px-3 py-[5px] text-right tabular-nums">
+                      {amountCell(latestBill.interest_amount)}
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td className="border border-black px-2 py-[5px] text-center">
+                      {chargeRows.length + 2}
+                    </td>
+                    <td className="border border-black px-3 py-[5px]">
+                      Add : Dues Arrears
+                    </td>
+                    <td className="border border-black px-3 py-[5px] text-right tabular-nums">
+                      {amountCell(latestBill.previous_arrears)}
+                    </td>
+                  </tr>
+
+                  <tr className="font-bold">
+                    <td className="border-2 border-black px-2 py-[7px] text-center" />
+                    <td className="border-2 border-black px-3 py-[7px] text-right text-[12px]">
+                      Total Bill Amount Due Rs.
+                    </td>
+                    <td className="border-2 border-black px-3 py-[7px] text-right text-[13px] tabular-nums">
+                      {amountCell(latestBill.total_due)}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+
+              {/* Notes */}
+              <div className="mt-4 text-[10px] leading-[1.55] text-black">
+                <p className="font-bold underline">Note:</p>
+                <ol className="mt-1 list-decimal space-y-0.5 pl-5">
+                  <li>
+                    Bill is generated as per records received from Society till{" "}
+                    {formatBillDate(lastUpdated)}.
+                  </li>
+                  <li>
+                    If any changes in the names or Previous Due Amount, you may contact Society
+                    Treasurer.
+                  </li>
+                  <li>
+                    Payment should be allowed CHQ / IMPS / NEFT only. If payment is not paid on or
+                    before the {SOCIETY.dueDay}th of every month, Interest will be charged @{" "}
+                    {SOCIETY.interestRatePercent}% p.a. as per Society law.
+                  </li>
+                </ol>
               </div>
 
-              <div className="text-right">
-                <p className="detail-label">Billing Period</p>
-                <p className="font-bold text-[11px] mt-1">
-                  {currentBill.month}
-                </p>
+              {/* Signature and footer */}
+              <div className="mt-10 flex flex-col sm:flex-row sm:items-end justify-between gap-6 text-[10.5px]">
+                <p className="order-2 sm:order-1 font-semibold">E &amp; O.E.</p>
+                <div className="order-1 sm:order-2 w-full sm:w-[230px]">
+                  <p className="font-semibold">
+                    For, {SOCIETY.shortName}
+                  </p>
+                  <div className="h-14 flex items-end justify-center">
+                    <img
+                      src="/treasurer.png"
+                      alt="Authorized signature"
+                      className="max-h-14 w-auto object-contain"
+                    />
+                  </div>
+                  <div className="border-t border-black pt-1 text-center font-semibold">
+                    Secretary / Treasurer
+                  </div>
+                </div>
               </div>
-            </div>
 
-            <div className="important-notes rounded-md bg-gray-50 border border-gray-200 px-3 py-2.5">
-              <p className="font-bold text-[9px] mb-1.5">
-                IMPORTANT NOTES
+              <p className="mt-4 text-center text-[9px] text-slate-600">
+                {SOCIETY.generatedBy}
               </p>
-
-              <div className="text-[8.5px] text-gray-600 leading-[1.5] space-y-0.5">
-                <p>1. Kindly pay the maintenance bill on or before the due date.</p>
-                <p>2. Interest on outstanding dues will be charged as per applicable society rules.</p>
-                <p>3. Contact the society office in case of any billing discrepancy.</p>
-              </div>
             </div>
           </section>
-
-          {/* SIGNATURES */}
-          <section className="mt-5">
-            <p className="text-right font-bold text-[9px] mb-2">
-              For {SOCIETY.name}
+          </>
+        ) : data ? (
+          <section className="rounded-[20px] border border-slate-200 bg-white p-10 text-center shadow-xs">
+            <Receipt className="w-10 h-10 text-slate-300 mx-auto" />
+            <h2 className="mt-3 text-base font-semibold text-slate-900">
+              No maintenance bill generated yet
+            </h2>
+            <p className="mt-1 text-sm text-slate-500 max-w-md mx-auto">
+              Your current maintenance bill will appear here once it is generated by the Society
+              administration.
             </p>
-
-            <div className="grid grid-cols-3 gap-3 items-end">
-              <Signature
-                image="/chairman.png"
-                role="Chairman"
-              />
-
-              <Signature
-                image="/secretary.png"
-                role="Hon. Secretary"
-              />
-
-              <Signature
-                image="/treasurer.png"
-                role="Treasurer"
-              />
-            </div>
           </section>
-
-          {/* FOOTER */}
-          <footer className="border-t border-gray-200 mt-5 pt-2 text-center">
-            <p className="text-[8px] text-gray-500">
-              Computer-generated maintenance statement · {SOCIETY.name}
-            </p>
-          </footer>
-
-        </main>
+        ) : null}
       </div>
     </ResidentShell>
-  );
-}
-
-// ======================================================
-// SIGNATURE COMPONENT
-// ======================================================
-
-function Signature({
-  image,
-  role,
-}: {
-  image: string;
-  role: string;
-}) {
-  return (
-    <div className="text-center min-w-0">
-      <img
-        src={image}
-        alt={`${role} authorized signature`}
-        className="signature-image"
-      />
-
-      <div className="signature-label">
-        {role}
-      </div>
-    </div>
   );
 }

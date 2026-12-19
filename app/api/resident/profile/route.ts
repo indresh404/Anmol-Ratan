@@ -20,6 +20,20 @@ const completeProfileSchema = z.object({
   wing: z.string().trim().min(1, 'Wing is required'),
   room_number: z.string().trim().min(1, 'Room number is required'),
   occupancy_type: z.enum(['Owner', 'Tenant']),
+  two_wheeler_count: z.coerce
+    .number()
+    .int('Two-wheeler count must be a whole number')
+    .min(0, 'Two-wheeler count cannot be negative')
+    .max(50, 'Two-wheeler count is too high')
+    .optional()
+    .default(0),
+  four_wheeler_count: z.coerce
+    .number()
+    .int('Four-wheeler count must be a whole number')
+    .min(0, 'Four-wheeler count cannot be negative')
+    .max(50, 'Four-wheeler count is too high')
+    .optional()
+    .default(0),
 });
 
 function extractBearerToken(req: NextRequest): string | null {
@@ -117,6 +131,8 @@ export async function POST(req: NextRequest) {
         wing: parsed.data.wing,
         room_number: parsed.data.room_number,
         occupancy_type: parsed.data.occupancy_type,
+        two_wheeler_count: parsed.data.two_wheeler_count,
+        four_wheeler_count: parsed.data.four_wheeler_count,
       },
       token
     );

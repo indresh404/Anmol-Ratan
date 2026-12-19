@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import { getAdminSession } from '@/lib/admin/auth';
 import { fetchAllPaginated } from '@/lib/admin/pagination';
+import { syncOverdueLateFees } from '@/lib/billing/interest';
 
 export async function GET() {
   try {
@@ -11,6 +12,7 @@ export async function GET() {
     }
 
     const supabase = getSupabaseAdminClient();
+    await syncOverdueLateFees(supabase);
     const [
       { data: payRows, error: payErr },
       { data: billRows, error: billErr },
@@ -120,7 +122,15 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const billId = Number(body?.billId);
     const amountRupees = Number(body?.amountRupees);
-    const paymentMethod = String(body?.paymentMethod || '').trim().toLowerCase();
+    const methodInput = String(body?.paymentMethod || '').trim().toUpperCase();
+    const paymentMethod =
+      methodInput === 'UPI'
+        ? 'UPI'
+        : methodInput === 'CASH'
+          ? 'Cash'
+          : methodInput === 'CHEQUE' || methodInput === 'BANK_TRANSFER' || methodInput === 'BANK TRANSFER'
+            ? 'Bank Transfer'
+            : '';
     const paymentDate = String(body?.paymentDate || new Date().toISOString().slice(0, 10));
     const transactionId = String(body?.transactionId || '').trim() || null;
 

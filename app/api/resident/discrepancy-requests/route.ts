@@ -5,6 +5,7 @@ import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 
 const createSchema = z.object({
   category: z.string().trim().min(2, 'Category is required').max(80),
+  title: z.string().trim().max(160).optional(),
   description: z.string().trim().min(5, 'Please describe your problem').max(1000),
   related_ref: z.string().trim().max(100).optional(),
 });
@@ -25,7 +26,7 @@ export async function GET(req: NextRequest) {
     const supabase = getSupabaseAdminClient();
     const { data, error } = await supabase
       .from('posts')
-      .select('id, request_code, title, category, related_ref, description, status, created_at, updated_at')
+      .select('id, request_code, title, category, related_ref, description, status, admin_response, reviewed_at, created_at, updated_at')
       .eq('post_type', 'PROBLEM')
       .eq('created_by', authUser.id)
       .order('created_at', { ascending: false });
@@ -77,7 +78,7 @@ export async function POST(req: NextRequest) {
       .select('flat_id')
       .eq('resident_id', authUser.id)
       .is('ended_at', null)
-      .eq('approval_status', 'approved')
+      .eq('approval_status', 'Approved')
       .limit(1)
       .maybeSingle();
 
@@ -85,7 +86,7 @@ export async function POST(req: NextRequest) {
       .from('posts')
       .insert({
         post_type: 'PROBLEM',
-        title: parsed.data.category,
+        title: parsed.data.title || parsed.data.category,
         category: parsed.data.category,
         related_ref: parsed.data.related_ref || null,
         description: parsed.data.description,

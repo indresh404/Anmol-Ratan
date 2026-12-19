@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { requireSuperAdminSession } from '@/lib/super-admin/auth';
 import { recordSuperAdminAction } from '@/lib/super-admin/database';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
+import { syncOverdueLateFees } from '@/lib/billing/interest';
 
 const reviewSchema = z.object({
   payment_id: z.coerce.number().int().positive(),
@@ -64,6 +65,7 @@ export async function GET() {
 
   try {
     const admin = getSupabaseAdminClient();
+    await syncOverdueLateFees(admin);
     const [paymentsRes, billsRes, flatsRes, assignmentsRes, usersRes] = await Promise.all([
       admin
         .from('payments')
@@ -168,6 +170,7 @@ export async function PATCH(request: NextRequest) {
     }
 
     const admin = getSupabaseAdminClient();
+    await syncOverdueLateFees(admin);
     const { data, error } = await admin.rpc('review_payment', {
       p_payment_id: parsed.data.payment_id,
       p_action: parsed.data.action === 'approve' ? 'Approved' : 'Rejected',

@@ -15,22 +15,44 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Invalid or expired session' }, { status: 401 });
     }
 
-    const { data, error } = await getSupabaseAdminClient()
-      .from('flat_assignments')
-      .select('assignment_id, approval_status')
-      .eq('resident_id', authUser.id)
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
+    const admin = getSupabaseAdminClient();
+    const [detailsRes, assignmentRes] = await Promise.all([
+      admin
+        .from('resident_details')
+        .select('registration_status, rejection_reason, approved_by, approved_at')
+        .eq('resident_id', authUser.id)
+        .maybeSingle(),
+      admin
+        .from('flat_assignments')
+        .select('approval_status')
+        .eq('resident_id', authUser.id)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    ]);
 
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+    if (detailsRes.error) throw new Error(detailsRes.error.message);
+    if (assignmentRes.error) throw new Error(assignmentRes.error.message);
+
+    const detail = detailsRes.data;
+    const assignmentStatus = assignmentRes.data?.approval_status ?? null;
+    let status: string | null = null;
+
+    if (detail?.registration_status === 'Rejected') {
+      status = 'Rejected';
+    } else if (detail?.registration_status === 'Approved' || assignmentStatus === 'Approved') {
+      status = 'Approved';
+    } else if (detail?.registration_status) {
+      status = detail.registration_status;
+    } else if (assignmentStatus) {
+      status = assignmentStatus;
     }
 
     return NextResponse.json(
       {
-        status: data?.approval_status ?? null,
-        rejection_reason: null,
+        status,
+        rejection_reason: detail?.rejection_reason ?? null,
+        approved_at: detail?.approved_at ?? null,
       },
       { headers: { 'Cache-Control': 'no-store' } }
     );

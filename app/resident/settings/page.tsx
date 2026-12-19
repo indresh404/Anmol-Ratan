@@ -18,6 +18,7 @@ import ResidentShell, {
   setResidentSession,
 } from "@/components/resident/ResidentShell";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { isPhoneRegistrationEmail } from "@/lib/resident/phone";
 import type { ResidentProfile, WingOption } from "@/components/resident/types";
 
 interface RoomOption {
@@ -40,6 +41,8 @@ export default function ResidentSettingsPage() {
   const [editWing, setEditWing] = useState<WingOption | "">("");
   const [editRoom, setEditRoom] = useState("");
   const [editOccupancy, setEditOccupancy] = useState<"Owner" | "Tenant" | "">("");
+  const [editTwoWheeler, setEditTwoWheeler] = useState("0");
+  const [editFourWheeler, setEditFourWheeler] = useState("0");
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -59,6 +62,8 @@ export default function ResidentSettingsPage() {
         setEditWing(local.wing || "");
         setEditRoom(local.flatNumber || "");
         setEditOccupancy(local.occupancyType || "");
+        setEditTwoWheeler(String(local.twoWheelerCount ?? 0));
+        setEditFourWheeler(String(local.fourWheelerCount ?? 0));
       }
 
       try {
@@ -92,6 +97,8 @@ export default function ResidentSettingsPage() {
                 | "Tenant"
                 | undefined,
               email: data.user.email,
+              twoWheelerCount: Number(data.user.two_wheeler_count ?? 0),
+              fourWheelerCount: Number(data.user.four_wheeler_count ?? 0),
             };
             setResidentSession(profile);
             setResident(profile);
@@ -101,6 +108,8 @@ export default function ResidentSettingsPage() {
             setEditWing(profile.wing);
             setEditRoom(profile.flatNumber);
             setEditOccupancy(profile.occupancyType || "");
+            setEditTwoWheeler(String(profile.twoWheelerCount ?? 0));
+            setEditFourWheeler(String(profile.fourWheelerCount ?? 0));
           }
 
           if (Array.isArray(data?.wingsRooms)) {
@@ -158,6 +167,16 @@ export default function ResidentSettingsPage() {
       setError("Please select whether you are the Owner or a Tenant.");
       return;
     }
+    const twoWheelers = Number(editTwoWheeler);
+    const fourWheelers = Number(editFourWheeler);
+    if (!Number.isInteger(twoWheelers) || twoWheelers < 0 || twoWheelers > 50) {
+      setError("Enter a valid two-wheeler count between 0 and 50.");
+      return;
+    }
+    if (!Number.isInteger(fourWheelers) || fourWheelers < 0 || fourWheelers > 50) {
+      setError("Enter a valid four-wheeler count between 0 and 50.");
+      return;
+    }
 
     setSaving(true);
     try {
@@ -179,6 +198,8 @@ export default function ResidentSettingsPage() {
           wing: editWing,
           flatNumber: editRoom,
           occupancyType: editOccupancy,
+          twoWheelerCount: twoWheelers,
+          fourWheelerCount: fourWheelers,
         };
         setResidentSession(legacyUpdated);
         setResident(legacyUpdated);
@@ -198,6 +219,8 @@ export default function ResidentSettingsPage() {
           wing: editWing,
           room_number: editRoom,
           occupancy_type: editOccupancy,
+          two_wheeler_count: twoWheelers,
+          four_wheeler_count: fourWheelers,
         }),
       });
       const data = await res.json();
@@ -220,6 +243,8 @@ export default function ResidentSettingsPage() {
           | "Owner"
           | "Tenant",
         email: data.user.email,
+        twoWheelerCount: Number(data.user.two_wheeler_count ?? twoWheelers),
+        fourWheelerCount: Number(data.user.four_wheeler_count ?? fourWheelers),
       };
       setResidentSession(updated);
       setResident(updated);
@@ -228,6 +253,8 @@ export default function ResidentSettingsPage() {
       setEditWing(updated.wing);
       setEditRoom(updated.flatNumber);
       setEditOccupancy(updated.occupancyType || editOccupancy);
+      setEditTwoWheeler(String(updated.twoWheelerCount ?? twoWheelers));
+      setEditFourWheeler(String(updated.fourWheelerCount ?? fourWheelers));
       setSuccess(
         updated.approved
           ? "Profile details updated."
@@ -270,7 +297,7 @@ export default function ResidentSettingsPage() {
                 {editRoom ? `Flat ${editRoom}` : "No flat selected"}
                 {editPhone ? ` • ${editPhone}` : ""}
               </p>
-              {email && (
+              {email && !isPhoneRegistrationEmail(email) && (
                 <p className="text-[11px] text-slate-500 truncate mt-0.5">
                   {email}
                 </p>
@@ -485,6 +512,67 @@ export default function ResidentSettingsPage() {
             </div>
           </div>
 
+          {/* Vehicle Counts */}
+          <div>
+            <p className="block text-xs font-medium text-slate-700 mb-1.5">
+              Vehicle Counts <span className="text-red-500">*</span>
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label
+                  htmlFor="settings-two-wheelers"
+                  className="block text-xs font-medium text-slate-600 mb-1.5"
+                >
+                  Two-Wheeler Count
+                </label>
+                <input
+                  id="settings-two-wheelers"
+                  type="number"
+                  required
+                  min={0}
+                  max={50}
+                  step={1}
+                  inputMode="numeric"
+                  value={editTwoWheeler}
+                  onChange={(e) => {
+                    setError("");
+                    setSuccess("");
+                    setEditTwoWheeler(e.target.value);
+                  }}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="settings-four-wheelers"
+                  className="block text-xs font-medium text-slate-600 mb-1.5"
+                >
+                  Four-Wheeler Count
+                </label>
+                <input
+                  id="settings-four-wheelers"
+                  type="number"
+                  required
+                  min={0}
+                  max={50}
+                  step={1}
+                  inputMode="numeric"
+                  value={editFourWheeler}
+                  onChange={(e) => {
+                    setError("");
+                    setSuccess("");
+                    setEditFourWheeler(e.target.value);
+                  }}
+                  className={inputClass}
+                />
+              </div>
+            </div>
+            <p className="mt-1.5 text-[11px] text-slate-500">
+              These counts are stored with your resident details and are visible
+              to the Admin and Super Admin.
+            </p>
+          </div>
+
           <div className="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
             <button
               type="submit"
@@ -507,8 +595,8 @@ export default function ResidentSettingsPage() {
         <div className="flex items-center gap-2 rounded-xl bg-white border border-slate-200 px-4 py-3 text-xs text-slate-600">
           <Building2 className="w-4 h-4 text-[#2563EB] shrink-0" />
           <span>
-            You sign in to the resident portal with Google. No separate portal
-            password is stored.
+            You can sign in to the resident portal using your phone number and
+            password, or with Google if you signed up using Google.
           </span>
         </div>
       </div>

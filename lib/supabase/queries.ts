@@ -19,6 +19,8 @@ export interface DbUser {
   active: boolean;
   /** True once the resident has created resident_details. */
   profile_completed: boolean;
+  two_wheeler_count: number;
+  four_wheeler_count: number;
   created_at: string;
 }
 
@@ -55,6 +57,10 @@ interface RawResidentDetails {
   occupancy_type: OccupancyType;
   two_wheeler_count: number;
   four_wheeler_count: number;
+  registration_status?: 'Pending' | 'Approved' | 'Rejected';
+  rejection_reason?: string | null;
+  approved_by?: string | null;
+  approved_at?: string | null;
 }
 
 interface RawFlatRow {
@@ -104,7 +110,11 @@ function mapFlat(flat: RawFlatRow): DbWingRoom {
   };
 }
 
-function mapUser(row: RawUserRow, profileCompleted: boolean): DbUser {
+function mapUser(
+  row: RawUserRow,
+  profileCompleted: boolean,
+  details?: RawResidentDetails | null
+): DbUser {
   return {
     id: row.user_id,
     user_id: row.user_id,
@@ -116,6 +126,8 @@ function mapUser(row: RawUserRow, profileCompleted: boolean): DbUser {
     user_type: roleLabel(row.type),
     active: row.status === 'active',
     profile_completed: profileCompleted,
+    two_wheeler_count: Number(details?.two_wheeler_count ?? 0),
+    four_wheeler_count: Number(details?.four_wheeler_count ?? 0),
     created_at: row.created_at,
   };
 }
@@ -124,7 +136,7 @@ async function getResidentDetailsRow(residentId: string): Promise<RawResidentDet
   const admin = getSupabaseAdminClient();
   const { data, error } = await admin
     .from('resident_details')
-    .select('resident_id, occupancy_type, two_wheeler_count, four_wheeler_count')
+    .select('resident_id, occupancy_type, two_wheeler_count, four_wheeler_count, registration_status, rejection_reason, approved_by, approved_at')
     .eq('resident_id', residentId)
     .maybeSingle();
   if (error) throw new Error(error.message);
@@ -166,7 +178,7 @@ export async function getUserById(id: string, _accessToken?: string): Promise<Db
 
   const row = data as RawUserRow;
   const details = row.type === 'resident' ? await getResidentDetailsRow(id) : null;
-  return mapUser(row, Boolean(details));
+  return mapUser(row, Boolean(details), details);
 }
 
 export async function upsertResidentFromGoogleAuth(
@@ -195,7 +207,7 @@ export async function upsertResidentFromGoogleAuth(
     .single();
 
   if (error) throw new Error(error.message);
-  return mapUser(data as RawUserRow, false);
+  return mapUser(data as RawUserRow, false, null);
 }
 
 // ---------------------------------------------------------------------------
@@ -301,6 +313,8 @@ export async function completeResidentProfile(
     wing: string;
     room_number: string;
     occupancy_type: OccupancyType;
+    two_wheeler_count: number;
+    four_wheeler_count: number;
   },
   _accessToken?: string
 ): Promise<{
@@ -334,28 +348,50 @@ export async function completeResidentProfile(
 
   if (userError) throw new Error(userError.message);
 
+  // An already approved resident keeps the approved flat. Editing contact
+  // details never silently moves or resets an approved assignment.
+  const approved = await getUserRoomMapping(params.id);
+  if (approved) {
+    const { error: detailsError } = await admin
+      .from('resident_details')
+      .upsert(
+        {
+          resident_id: params.id,
+          occupancy_type: params.occupancy_type,
+          two_wheeler_count: params.two_wheeler_count,
+          four_wheeler_count: params.four_wheeler_count,
+        },
+        { onConflict: 'resident_id' }
+      );
+    if (detailsError) throw new Error(detailsError.message);
+
+    return {
+      user: mapUser(userRow as RawUserRow, true, {
+        resident_id: params.id,
+        occupancy_type: params.occupancy_type,
+        two_wheeler_count: params.two_wheeler_count,
+        four_wheeler_count: params.four_wheeler_count,
+      }),
+      roomMapping: approved,
+      pendingRoomMapping: null,
+    };
+  }
+
   const { error: detailsError } = await admin
     .from('resident_details')
     .upsert(
       {
         resident_id: params.id,
         occupancy_type: params.occupancy_type,
+        two_wheeler_count: params.two_wheeler_count,
+        four_wheeler_count: params.four_wheeler_count,
+        registration_status: 'Pending',
+        rejection_reason: null,
       },
       { onConflict: 'resident_id' }
     );
 
   if (detailsError) throw new Error(detailsError.message);
-
-  // An already approved resident keeps the approved flat. Editing contact
-  // details never silently moves or resets an approved assignment.
-  const approved = await getUserRoomMapping(params.id);
-  if (approved) {
-    return {
-      user: mapUser(userRow as RawUserRow, true),
-      roomMapping: approved,
-      pendingRoomMapping: null,
-    };
-  }
 
   const existingPending = await getUserPendingRoomMapping(params.id);
   let pending: DbUserRoom;
@@ -391,7 +427,12 @@ export async function completeResidentProfile(
   }
 
   return {
-    user: mapUser(userRow as RawUserRow, true),
+    user: mapUser(userRow as RawUserRow, true, {
+      resident_id: params.id,
+      occupancy_type: params.occupancy_type,
+      two_wheeler_count: params.two_wheeler_count,
+      four_wheeler_count: params.four_wheeler_count,
+    }),
     roomMapping: null,
     pendingRoomMapping: pending,
   };

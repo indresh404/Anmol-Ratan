@@ -1,7 +1,17 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Eye, CheckCircle2, XCircle, FileCheck, X, Check } from 'lucide-react';
+import {
+  Eye,
+  CheckCircle2,
+  XCircle,
+  FileCheck,
+  X,
+  Check,
+  Loader2,
+  RefreshCw,
+  Maximize2,
+} from 'lucide-react';
 import { PageHeader } from '@/components/super-admin/PageHeader';
 import { StatusBadge } from '@/components/super-admin/StatusBadge';
 import { ConfirmationDialog } from '@/components/super-admin/ConfirmationDialog';
@@ -58,6 +68,46 @@ export function PaymentVerificationClient() {
   const [rejectReason, setRejectReason] = useState('');
   const [rejectError, setRejectError] = useState('');
   const [notice, setNotice] = useState('');
+  const [proofUrl, setProofUrl] = useState('');
+  const [proofLoading, setProofLoading] = useState(false);
+  const [proofError, setProofError] = useState('');
+  const [fullProofUrl, setFullProofUrl] = useState('');
+
+  async function loadProof(paymentId: string) {
+    setProofLoading(true);
+    setProofError('');
+    setProofUrl('');
+    try {
+      const res = await fetch(`/api/admin/payments/${paymentId}/proof`, {
+        credentials: 'same-origin',
+        cache: 'no-store',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || 'Failed to load payment screenshot.');
+      setProofUrl(String(data.url || ''));
+    } catch (err) {
+      setProofError(err instanceof Error ? err.message : 'Failed to load payment screenshot.');
+    } finally {
+      setProofLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    setFullProofUrl('');
+    if (!reviewItem) {
+      setProofUrl('');
+      setProofError('');
+      setProofLoading(false);
+      return;
+    }
+    if (!reviewItem.hasProof) {
+      setProofUrl('');
+      setProofError('');
+      setProofLoading(false);
+      return;
+    }
+    void loadProof(reviewItem.id);
+  }, [reviewItem]);
 
   const filtered = useMemo(() => {
     if (statusTab === 'ALL') return submissions;
@@ -276,6 +326,10 @@ export function PaymentVerificationClient() {
                 </p>
               </div>
               <div className="p-3 rounded-lg bg-slate-50">
+                <p className="text-slate-500">Bill Number</p>
+                <p className="font-semibold text-slate-900 mt-0.5">{reviewItem.billNumber}</p>
+              </div>
+              <div className="p-3 rounded-lg bg-slate-50">
                 <p className="text-slate-500">Amount Submitted</p>
                 <p className="font-semibold text-slate-900 mt-0.5">
                   {formatINR(reviewItem.amountPaise)}
@@ -291,6 +345,61 @@ export function PaymentVerificationClient() {
                 <p className="text-slate-500">Transaction / UTR Ref</p>
                 <p className="font-semibold text-slate-900 mt-0.5">{reviewItem.transactionRef}</p>
               </div>
+              <div className="p-3 rounded-lg bg-slate-50">
+                <p className="text-slate-500">Payment / Submission Date</p>
+                <p className="font-semibold text-slate-900 mt-0.5">
+                  {reviewItem.paymentDate} · {reviewItem.submittedAt}
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-lg border border-slate-200 p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-slate-800">Payment Screenshot</p>
+                {reviewItem.hasProof && (
+                  <button
+                    type="button"
+                    onClick={() => void loadProof(reviewItem.id)}
+                    disabled={proofLoading}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 hover:text-slate-900 disabled:opacity-50 cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3 h-3 ${proofLoading ? 'animate-spin' : ''}`} />
+                    Refresh
+                  </button>
+                )}
+              </div>
+              {!reviewItem.hasProof ? (
+                <p className="text-xs text-slate-500">No screenshot was attached to this payment.</p>
+              ) : proofLoading ? (
+                <div className="flex items-center justify-center gap-2 py-8 text-xs text-slate-500">
+                  <Loader2 className="w-4 h-4 animate-spin" /> Loading secure screenshot...
+                </div>
+              ) : proofError ? (
+                <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                  {proofError}
+                </div>
+              ) : proofUrl ? (
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => setFullProofUrl(proofUrl)}
+                    className="group relative block w-full overflow-hidden rounded-lg border border-slate-200 bg-slate-50 cursor-zoom-in"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={proofUrl}
+                      alt="Payment screenshot submitted by resident"
+                      className="max-h-64 w-full object-contain"
+                    />
+                    <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-md bg-slate-900/75 px-2 py-1 text-[10px] font-medium text-white">
+                      <Maximize2 className="w-3 h-3" /> Open full size
+                    </span>
+                  </button>
+                  <p className="text-[10px] text-slate-400">
+                    Secure temporary signed URL. Expires automatically.
+                  </p>
+                </div>
+              ) : null}
             </div>
 
             {reviewItem.rejectionReason && (
@@ -322,6 +431,29 @@ export function PaymentVerificationClient() {
               </div>
             )}
           </div>
+        </div>
+      )}
+
+      {fullProofUrl && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/85 p-4"
+          onClick={() => setFullProofUrl('')}
+        >
+          <button
+            type="button"
+            onClick={() => setFullProofUrl('')}
+            aria-label="Close full-size screenshot"
+            className="absolute top-4 right-4 rounded-full bg-white/10 p-2 text-white hover:bg-white/20 cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={fullProofUrl}
+            alt="Full-size payment screenshot"
+            className="max-h-[90vh] max-w-[95vw] rounded-lg object-contain shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          />
         </div>
       )}
 

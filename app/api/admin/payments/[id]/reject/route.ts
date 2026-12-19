@@ -46,7 +46,7 @@ export async function POST(
     const { error: updErr } = await supabase
       .from('payments')
       .update({
-        status: 'rejected',
+        status: 'Rejected',
         rejection_reason: reason,
         verified_by: session.userId,
         verified_at: new Date().toISOString(),

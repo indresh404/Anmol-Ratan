@@ -12,42 +12,53 @@ export async function POST(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { id } = await context.params;
+    const { id: residentId } = await context.params;
     const body = await request.json().catch(() => ({}));
     const rejectionReason = String(body?.reason || '').trim() || null;
 
     const supabase = getSupabaseAdminClient();
 
-    const { data: reqRow, error: reqErr } = await supabase
-      .from('resident_registration_requests')
-      .select('id, status')
-      .eq('id', id)
+    const { data: details, error: detailsError } = await supabase
+      .from('resident_details')
+      .select('resident_id, registration_status')
+      .eq('resident_id', residentId)
       .maybeSingle();
 
-    if (reqErr || !reqRow) {
-      return NextResponse.json({ error: 'Registration request not found.' }, { status: 404 });
+    if (detailsError || !details) {
+      return NextResponse.json({ error: 'Resident registration request not found.' }, { status: 404 });
     }
 
-    if (reqRow.status !== 'Pending') {
+    if (details.registration_status !== 'Pending') {
       return NextResponse.json(
-        { error: `Request has already been ${reqRow.status.toLowerCase()}.` },
+        { error: `Request has already been ${details.registration_status.toLowerCase()}.` },
         { status: 409 }
       );
     }
 
-    const { error: updErr } = await supabase
-      .from('resident_registration_requests')
+    const { error: detailsUpdateError } = await supabase
+      .from('resident_details')
       .update({
-        status: 'Rejected',
+        registration_status: 'Rejected',
         rejection_reason: rejectionReason,
-        reviewed_by: session.userId,
-        reviewed_at: new Date().toISOString(),
+        approved_by: null,
+        approved_at: null,
       })
-      .eq('id', reqRow.id)
-      .eq('status', 'Pending');
+      .eq('resident_id', residentId)
+      .eq('registration_status', 'Pending');
 
-    if (updErr) {
-      return NextResponse.json({ error: updErr.message }, { status: 500 });
+    if (detailsUpdateError) {
+      return NextResponse.json({ error: detailsUpdateError.message }, { status: 500 });
+    }
+
+    const { error: assignmentError } = await supabase
+      .from('flat_assignments')
+      .update({ approval_status: 'Rejected' })
+      .eq('resident_id', residentId)
+      .eq('approval_status', 'Pending')
+      .is('ended_at', null);
+
+    if (assignmentError) {
+      return NextResponse.json({ error: assignmentError.message }, { status: 500 });
     }
 
     return NextResponse.json({ ok: true });

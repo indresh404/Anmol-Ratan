@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import { getAdminSession } from '@/lib/admin/auth';
+import { syncOverdueLateFees } from '@/lib/billing/interest';
 
 export async function POST(
   _request: NextRequest,
@@ -19,6 +20,7 @@ export async function POST(
     }
 
     const supabase = getSupabaseAdminClient();
+    await syncOverdueLateFees(supabase);
     const { error: rpcErr } = await supabase.rpc('admin_approve_payment', {
       p_payment_id: paymentId,
       p_admin_id: session.userId,

@@ -151,18 +151,64 @@ export interface ExpenseRecord {
   createdBy: string;
 }
 
+export interface ResidentHistoryPayment {
+  payment_id: number;
+  amount: number;
+  payment_method: string;
+  status: string;
+  payment_date: string | null;
+  submitted_at: string;
+  verified_at: string | null;
+  rejection_reason: string | null;
+}
+
+export interface ResidentHistoryBill {
+  bill_id: number;
+  bill_number: string;
+  period_label: string;
+  billing_month: number;
+  billing_year: number;
+  base_amount: number;
+  late_fee: number;
+  total_amount: number;
+  paid_amount: number;
+  outstanding: number;
+  due_date: string | null;
+  status: string;
+  payments: ResidentHistoryPayment[];
+}
+
+export interface ResidentHistory {
+  flat_id: number | null;
+  total_bills: number;
+  total_paid: number;
+  total_outstanding: number;
+  overdue_bills: number;
+  bills: ResidentHistoryBill[];
+}
+
 export interface DiscrepancyRequest {
   id: string;
   requestId: string;
   flatNumber: string;
   wing: WingCode;
+  residentId?: string | null;
   residentName: string;
+  residentEmail?: string | null;
+  residentPhone?: string | null;
+  title?: string;
+  isBillRecheck?: boolean;
+  billNumber?: string | null;
+  submittedAt?: string;
   category: string;
   submittedDate: string;
   relatedRef: string;
   description: string;
   status: DiscrepancyStatus;
   adminResponse?: string;
+  reviewedAt?: string | null;
+  upvotes?: number;
+  residentHistory?: ResidentHistory;
 }
 
 export interface AnnouncementItem {

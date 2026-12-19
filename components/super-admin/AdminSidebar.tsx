@@ -15,6 +15,7 @@ import {
   CreditCard,
   History,
   Download,
+  FolderOpen,
 } from 'lucide-react';
 
 export const NAV_ITEMS = [
@@ -25,6 +26,7 @@ export const NAV_ITEMS = [
   { label: 'Maintenance Charges', href: '/super-admin/maintenance-rules', icon: FileSpreadsheet },
   { label: 'Bills & Dues', href: '/super-admin/financial-controls', icon: Receipt },
   { label: 'Payment Verification', href: '/super-admin/payments', icon: CreditCard },
+  { label: 'Society Documents', href: '/super-admin/documents', icon: FolderOpen },
   { label: 'Audit Logs', href: '/super-admin/audit-logs', icon: History },
   { label: 'Yearly Export', href: '/super-admin/yearly-export', icon: Download },
 ];

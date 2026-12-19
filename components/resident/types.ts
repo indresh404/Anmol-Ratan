@@ -17,6 +17,8 @@ export interface ResidentProfile {
   approved: boolean;
   occupancyType?: "Owner" | "Tenant";
   email?: string;
+  twoWheelerCount?: number;
+  fourWheelerCount?: number;
 }
 
 export interface MaintenanceBill {

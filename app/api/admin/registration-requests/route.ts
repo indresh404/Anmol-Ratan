@@ -5,6 +5,8 @@ import { getAdminSession } from '@/lib/admin/auth';
 interface ResidentDetailRow {
   resident_id: string;
   occupancy_type: string;
+  two_wheeler_count: number;
+  four_wheeler_count: number;
   registration_status: string;
   rejection_reason: string | null;
   approved_by: string | null;
@@ -18,6 +20,7 @@ interface UserRow {
   name: string | null;
   email: string;
   phone: string | null;
+  type: string;
 }
 
 interface AssignmentRow {
@@ -55,10 +58,10 @@ export async function GET() {
       supabase
         .from('resident_details')
         .select(
-          'resident_id, occupancy_type, registration_status, rejection_reason, approved_by, approved_at, created_at, updated_at'
+          'resident_id, occupancy_type, two_wheeler_count, four_wheeler_count, registration_status, rejection_reason, approved_by, approved_at, created_at, updated_at'
         )
         .order('created_at', { ascending: false }),
-      supabase.from('users').select('user_id, name, email, phone').eq('type', 'resident'),
+      supabase.from('users').select('user_id, name, email, phone, type'),
       supabase
         .from('flat_assignments')
         .select('assignment_id, resident_id, flat_id, approval_status, ended_at, created_at')
@@ -118,6 +121,8 @@ export async function GET() {
             }
           : null,
         occupancy_type: detail.occupancy_type,
+        two_wheeler_count: Number(detail.two_wheeler_count ?? 0),
+        four_wheeler_count: Number(detail.four_wheeler_count ?? 0),
         status: detail.registration_status,
         rejection_reason: detail.rejection_reason,
         approved_by: detail.approved_by,

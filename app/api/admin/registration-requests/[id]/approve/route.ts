@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import { getAdminSession } from '@/lib/admin/auth';
+import { isPhoneRegistrationEmail } from '@/lib/resident/phone';
 
 export async function POST(
   _request: NextRequest,
@@ -110,15 +111,23 @@ export async function POST(
     }
 
     const email = String(user.email || '').trim().toLowerCase();
-    const { error: emailErr } = email
-      ? await supabase.auth.resetPasswordForEmail(email)
-      : { error: new Error('Resident email is missing.') };
+    const passwordAlreadySet = isPhoneRegistrationEmail(email);
+    let emailErr: { message?: string } | null = null;
+    if (!passwordAlreadySet) {
+      if (email) {
+        const resetResult = await supabase.auth.resetPasswordForEmail(email);
+        emailErr = resetResult.error;
+      } else {
+        emailErr = { message: 'Resident email is missing.' };
+      }
+    }
     console.info(`[admin/approve] resident=${residentId} completed in ${Date.now() - startedAt}ms`);
 
     return NextResponse.json({
       ok: true,
-      emailSent: !emailErr,
-      emailWarning: emailErr ? emailErr.message : undefined,
+      passwordAlreadySet,
+      emailSent: !passwordAlreadySet && !emailErr,
+      emailWarning: emailErr?.message ? emailErr.message : undefined,
     });
   } catch (err) {
     return NextResponse.json(

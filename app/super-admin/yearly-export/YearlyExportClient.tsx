@@ -316,24 +316,9 @@ export function YearlyExportClient() {
               ? `${data.filters.from_label} to ${data.filters.to_label}`
               : `${MONTH_OPTIONS[monthFrom - 1]} ${yearFrom} to ${MONTH_OPTIONS[monthTo - 1]} ${yearTo}`}
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void handleDownload()}
-              disabled={downloading || !rangeIsValid}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#2563EB] text-white text-sm font-medium hover:bg-blue-700 disabled:opacity-60 cursor-pointer"
-            >
-              {downloading ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" /> Generating Excel...
-                </>
-              ) : (
-                <>
-                  <Download className="w-4 h-4" /> Download Excel (.xlsx)
-                </>
-              )}
-            </button>
-          </div>
+          <p className="text-[11px] text-slate-500">
+            Excel export uses exactly these selected filters.
+          </p>
         </div>
       </div>
 
@@ -384,11 +369,30 @@ export function YearlyExportClient() {
               Hover over a Paid / Partial / Unpaid cell to see payment date and who approved it.
             </p>
           </div>
-          {loading && (
-            <span className="inline-flex items-center gap-2 text-xs text-slate-500">
-              <Loader2 className="w-4 h-4 animate-spin" /> Updating...
-            </span>
-          )}
+          <div className="flex items-center gap-3">
+            {loading && (
+              <span className="inline-flex items-center gap-2 text-xs text-slate-500">
+                <Loader2 className="w-4 h-4 animate-spin" /> Updating...
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => void handleDownload()}
+              disabled={downloading || !rangeIsValid || loading}
+              title="Download Excel containing only the currently filtered period"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#2563EB] text-white text-sm font-medium hover:bg-blue-700 disabled:opacity-60 cursor-pointer"
+            >
+              {downloading ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" /> Exporting...
+                </>
+              ) : (
+                <>
+                  <Download className="w-4 h-4" /> Export Filtered Excel
+                </>
+              )}
+            </button>
+          </div>
         </div>
 
         <div className="border-b border-slate-200 bg-slate-50 px-4 py-2.5 min-h-[58px]">

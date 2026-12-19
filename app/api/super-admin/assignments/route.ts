@@ -144,12 +144,51 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const { data: residentDetails, error: residentDetailsError } = await admin
+      .from('resident_details')
+      .select('resident_id, registration_status, rejection_reason')
+      .eq('resident_id', existingData.resident_id)
+      .maybeSingle();
+    if (residentDetailsError) throw new Error(residentDetailsError.message);
+
+    const now = new Date().toISOString();
+    const previousStatus = residentDetails?.registration_status ?? null;
+    const previousReason = residentDetails?.rejection_reason ?? null;
+    let syncedResidentDetails = false;
+
+    if (residentDetails && previousStatus === 'Pending') {
+      const detailUpdate =
+        parsed.data.action === 'approve'
+          ? {
+              registration_status: 'Approved',
+              rejection_reason: null,
+              approved_by: session.userId,
+              approved_at: now,
+            }
+          : {
+              registration_status: 'Rejected',
+              rejection_reason: 'Flat assignment rejected by Super Admin',
+              approved_by: null,
+              approved_at: null,
+            };
+
+      const { error: detailUpdateError } = await admin
+        .from('resident_details')
+        .update(detailUpdate)
+        .eq('resident_id', existingData.resident_id)
+        .eq('registration_status', 'Pending');
+      if (detailUpdateError) {
+        return NextResponse.json({ error: detailUpdateError.message }, { status: 500 });
+      }
+      syncedResidentDetails = true;
+    }
+
     const update =
       parsed.data.action === 'approve'
         ? {
             approval_status: 'Approved',
             approved_by: session.userId,
-            approved_at: new Date().toISOString(),
+            approved_at: now,
           }
         : {
             approval_status: 'Rejected',
@@ -165,22 +204,33 @@ export async function POST(request: NextRequest) {
       .select('assignment_id, resident_id, flat_id, approval_status, approved_at')
       .maybeSingle();
 
-    if (error) {
-      if (error.code === '23505') {
-        return NextResponse.json(
-          {
-            error:
-              'Approval conflict: this flat already has an active assignment with the same occupancy type, or the resident already has an active assignment.',
-          },
-          { status: 409 }
-        );
+    if (error || !data) {
+      if (syncedResidentDetails) {
+        await admin
+          .from('resident_details')
+          .update({
+            registration_status: previousStatus || 'Pending',
+            rejection_reason: previousReason,
+            approved_by: null,
+            approved_at: null,
+          })
+          .eq('resident_id', existingData.resident_id);
       }
-      if (error.code === '23514' || error.code === '42501' || error.code === '23502') {
-        return NextResponse.json({ error: error.message }, { status: 400 });
+      if (error) {
+        if (error.code === '23505') {
+          return NextResponse.json(
+            {
+              error:
+                'Approval conflict: this flat already has an active assignment with the same occupancy type, or the resident already has an active assignment.',
+            },
+            { status: 409 }
+          );
+        }
+        if (error.code === '23514' || error.code === '42501' || error.code === '23502') {
+          return NextResponse.json({ error: error.message }, { status: 400 });
+        }
+        throw new Error(error.message);
       }
-      throw new Error(error.message);
-    }
-    if (!data) {
       return NextResponse.json(
         { error: 'The request changed before it could be reviewed. Refresh and try again.' },
         { status: 409 }

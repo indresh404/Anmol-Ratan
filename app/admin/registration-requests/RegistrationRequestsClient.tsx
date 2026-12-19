@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/super-admin/PageHeader';
 import { StatusBadge } from '@/components/super-admin/StatusBadge';
 import { ConfirmationDialog } from '@/components/super-admin/ConfirmationDialog';
 import { EmptyState } from '@/components/super-admin/EmptyState';
+import { isPhoneRegistrationEmail } from '@/lib/resident/phone';
 
 interface RegRequestRow {
   id: string;
@@ -13,6 +14,8 @@ interface RegRequestRow {
   email: string;
   phone: string;
   occupancy_type: 'Owner' | 'Tenant';
+  two_wheeler_count?: number;
+  four_wheeler_count?: number;
   status: 'Pending' | 'Approved' | 'Rejected';
   rejection_reason?: string | null;
   approved_by?: string | null;
@@ -140,9 +143,11 @@ export function RegistrationRequestsClient() {
         setErrorMsg(data.error || 'Failed to approve request.');
       } else {
         setNotice(
-          data.emailSent
-            ? `Approved ${row.full_name} (${getFlatLabel(row)}) and sent password-setup email.`
-            : `Approved ${row.full_name} (${getFlatLabel(row)}). Note: password-setup email could not be sent (${data.emailWarning || 'check SMTP config'}).`
+          data.passwordAlreadySet
+            ? `Approved ${row.full_name} (${getFlatLabel(row)}). Their phone-password login is active.`
+            : data.emailSent
+              ? `Approved ${row.full_name} (${getFlatLabel(row)}) and sent password-setup email.`
+              : `Approved ${row.full_name} (${getFlatLabel(row)}). Note: password-setup email could not be sent (${data.emailWarning || 'check SMTP config'}).`
         );
         await loadRequests();
       }
@@ -243,6 +248,7 @@ export function RegistrationRequestsClient() {
                   <th className="py-3 px-4">Email & Phone</th>
                   <th className="py-3 px-4">Flat</th>
                   <th className="py-3 px-4">Occupancy</th>
+                  <th className="py-3 px-4">Vehicles</th>
                   <th className="py-3 px-4">Submitted</th>
                   <th className="py-3 px-4">Status</th>
                   <th className="py-3 px-4 text-right">Action</th>
@@ -253,13 +259,25 @@ export function RegistrationRequestsClient() {
                   <tr key={row.id} className="hover:bg-slate-50">
                     <td className="py-3 px-4 font-medium text-slate-900">{row.full_name}</td>
                     <td className="py-3 px-4 text-xs">
-                      <p className="text-slate-800">{row.email}</p>
-                      <p className="text-slate-500">{row.phone}</p>
+                      <p className="text-slate-800">
+                        {isPhoneRegistrationEmail(row.email)
+                          ? 'Phone registration'
+                          : row.email || '—'}
+                      </p>
+                      <p className="text-slate-500">{row.phone || 'No phone'}</p>
                     </td>
                     <td className="py-3 px-4 font-semibold text-slate-900">
                       {getFlatLabel(row)}
                     </td>
                     <td className="py-3 px-4 text-xs text-slate-700">{row.occupancy_type}</td>
+                    <td className="py-3 px-4 text-xs text-slate-700">
+                      <p className="font-medium text-slate-800">
+                        2 Wheeler: {Number(row.two_wheeler_count ?? 0)}
+                      </p>
+                      <p className="text-slate-500">
+                        4 Wheeler: {Number(row.four_wheeler_count ?? 0)}
+                      </p>
+                    </td>
                     <td className="py-3 px-4 text-xs text-slate-500">
                       {new Date(row.created_at).toLocaleDateString('en-IN')}
                     </td>
@@ -333,11 +351,27 @@ export function RegistrationRequestsClient() {
             <div className="space-y-2 text-xs">
               <div className="flex justify-between">
                 <span className="text-slate-500">Email</span>
-                <span className="font-medium text-slate-900">{selected.email}</span>
+                <span className="font-medium text-slate-900">
+                  {isPhoneRegistrationEmail(selected.email)
+                    ? 'Phone registration'
+                    : selected.email || '—'}
+                </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Phone</span>
                 <span className="font-medium text-slate-900">{selected.phone}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Two-Wheelers</span>
+                <span className="font-medium text-slate-900">
+                  {Number(selected.two_wheeler_count ?? 0)}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Four-Wheelers</span>
+                <span className="font-medium text-slate-900">
+                  {Number(selected.four_wheeler_count ?? 0)}
+                </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Status</span>
@@ -365,7 +399,7 @@ export function RegistrationRequestsClient() {
       <ConfirmationDialog
         open={Boolean(acceptTarget)}
         title="Accept Registration Request"
-        message={`Approve ${acceptTarget?.full_name} for Flat ${acceptTarget ? getFlatLabel(acceptTarget) : ''}? This will create their active Resident account and send a password-setup email.`}
+        message={`Approve ${acceptTarget?.full_name} for Flat ${acceptTarget ? getFlatLabel(acceptTarget) : ''}? This will create their active Resident account and enable portal access.`}
         confirmLabel={processing ? 'Approving...' : 'Accept'}
         onConfirm={() => acceptTarget && handleAccept(acceptTarget)}
         onCancel={() => setAcceptTarget(null)}

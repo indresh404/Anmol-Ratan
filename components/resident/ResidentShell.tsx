@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import type { ResidentProfile } from "./types";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { isPhoneRegistrationEmail } from "@/lib/resident/phone";
 
 const SESSION_KEY = "resident_profile";
 
@@ -110,10 +111,12 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
               phone: data.user.phone || "",
               wing: (mapping?.rooms?.wing as ResidentProfile["wing"]) || "",
               flatNumber: mapping?.rooms?.room_number || "",
-              authMethod: "Google",
+              authMethod: isPhoneRegistrationEmail(data.user.email) ? "Phone" : "Google",
               approved: data.roomMapping?.approved === true,
               occupancyType: mapping?.occupancy_type,
               email: data.user.email,
+              twoWheelerCount: Number(data.user.two_wheeler_count ?? 0),
+              fourWheelerCount: Number(data.user.four_wheeler_count ?? 0),
             };
             setResidentSession(profile);
             setResident(profile);
@@ -190,10 +193,12 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
             phone: data.user.phone || "",
             wing: data.roomMapping.rooms.wing,
             flatNumber: data.roomMapping.rooms.room_number,
-            authMethod: "Google",
+            authMethod: isPhoneRegistrationEmail(data.user.email) ? "Phone" : "Google",
             approved: true,
             occupancyType: data.roomMapping.occupancy_type,
             email: data.user.email,
+            twoWheelerCount: Number(data.user.two_wheeler_count ?? 0),
+            fourWheelerCount: Number(data.user.four_wheeler_count ?? 0),
           };
           setResidentSession(profile);
           setResident(profile);

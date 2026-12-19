@@ -130,6 +130,15 @@ export default function CurrentMaintenancePage() {
                   </tr>
                 </thead>
                 <tbody>
+                  {chargeRows.length === 0 && (
+                    <tr>
+                      <td className="border border-black px-2 py-[5px] text-center">1</td>
+                      <td className="border border-black px-3 py-[5px]">Monthly Maintenance Charges</td>
+                      <td className="border border-black px-3 py-[5px] text-right tabular-nums">
+                        {amountCell(latestBill.base_amount)}
+                      </td>
+                    </tr>
+                  )}
                   {chargeRows.map((row, index) => (
                     <tr key={row.item_id}>
                       <td className="border border-black px-2 py-[5px] text-center">
@@ -177,12 +186,32 @@ export default function CurrentMaintenancePage() {
                   </tr>
 
                   <tr className="font-bold">
-                    <td className="border-2 border-black px-2 py-[7px] text-center" />
-                    <td className="border-2 border-black px-3 py-[7px] text-right text-[12px]">
+                    <td className="border border-black px-2 py-[6px] text-center" />
+                    <td className="border border-black px-3 py-[6px] text-right">
                       Total Bill Amount Due Rs.
                     </td>
-                    <td className="border-2 border-black px-3 py-[7px] text-right text-[13px] tabular-nums">
+                    <td className="border border-black px-3 py-[6px] text-right tabular-nums">
                       {amountCell(latestBill.total_due)}
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td className="border border-black px-2 py-[5px] text-center">
+                      {chargeRows.length + 3}
+                    </td>
+                    <td className="border border-black px-3 py-[5px]">Amount Paid</td>
+                    <td className="border border-black px-3 py-[5px] text-right tabular-nums">
+                      {amountCell(latestBill.paid_amount)}
+                    </td>
+                  </tr>
+
+                  <tr className="font-bold">
+                    <td className="border-2 border-black px-2 py-[7px] text-center" />
+                    <td className="border-2 border-black px-3 py-[7px] text-right text-[12px]">
+                      Net Amount Payable Rs.
+                    </td>
+                    <td className="border-2 border-black px-3 py-[7px] text-right text-[13px] tabular-nums">
+                      {amountCell(latestBill.outstanding_amount)}
                     </td>
                   </tr>
                 </tbody>

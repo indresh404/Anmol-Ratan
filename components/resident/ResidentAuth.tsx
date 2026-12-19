@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowLeft,
@@ -29,6 +29,8 @@ interface WingRoomItem {
   wing: string;
   room_number: string;
   bhk: string;
+  occupied_owner?: boolean;
+  occupied_tenant?: boolean;
 }
 
 interface ResidentAuthProps {
@@ -41,8 +43,8 @@ const ONBOARDING_STEPS = [
   { id: 1, label: "Full Name" },
   { id: 2, label: "Phone Number" },
   { id: 3, label: "Select Wing" },
-  { id: 4, label: "Select Flat" },
-  { id: 5, label: "Owner / Tenant" },
+  { id: 4, label: "Owner / Tenant" },
+  { id: 5, label: "Select Flat" },
   { id: 6, label: "Vehicle Counts" },
 ] as const;
 
@@ -75,6 +77,10 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
   const [twoWheelerCount, setTwoWheelerCount] = useState("0");
   const [fourWheelerCount, setFourWheelerCount] = useState("0");
   const [wingsRooms, setWingsRooms] = useState<WingRoomItem[]>([]);
+  const initializedRef = useRef(false);
+  const onboardingStartedRef = useRef(false);
+  const onAuthSuccessRef = useRef(onAuthSuccess);
+  onAuthSuccessRef.current = onAuthSuccess;
 
   useEffect(() => {
     let mounted = true;
@@ -120,7 +126,11 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
           currentMapping?.rooms?.wing &&
           currentMapping?.rooms?.room_number
         ) {
-          onAuthSuccess({
+          // Don't kick the user out while they are actively filling the form.
+          if (onboardingStartedRef.current) {
+            return;
+          }
+          onAuthSuccessRef.current({
             name: data.user.name,
             phone: data.user.phone,
             wing: currentMapping.rooms.wing as WingOption,
@@ -138,27 +148,27 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
           return;
         }
 
-        setEmail(data.user?.email || session.user.email || "");
-        setName(
-          data.user?.name || session.user.user_metadata?.full_name || ""
-        );
-        setPhone(data.user?.phone || "");
-        setTwoWheelerCount(String(data.user?.two_wheeler_count ?? 0));
-        setFourWheelerCount(String(data.user?.four_wheeler_count ?? 0));
+        if (!onboardingStartedRef.current) {
+          setEmail(data.user?.email || session.user.email || "");
+          setName(data.user?.name || session.user.user_metadata?.full_name || "");
+          setPhone(data.user?.phone || "");
+          setTwoWheelerCount(String(data.user?.two_wheeler_count ?? 0));
+          setFourWheelerCount(String(data.user?.four_wheeler_count ?? 0));
 
-        if (currentMapping?.rooms?.wing && currentMapping?.rooms?.room_number) {
-          setWing(currentMapping.rooms.wing as WingOption);
-          setRoomNumber(currentMapping.rooms.room_number);
-          setOccupancyType(
-            (currentMapping.occupancy_type as "Owner" | "Tenant") || null
-          );
-        } else {
-          setWing("");
-          setRoomNumber("");
-          setOccupancyType(null);
+          if (currentMapping?.rooms?.wing && currentMapping?.rooms?.room_number) {
+            setWing(currentMapping.rooms.wing as WingOption);
+            setRoomNumber(currentMapping.rooms.room_number);
+            setOccupancyType(
+              (currentMapping.occupancy_type as "Owner" | "Tenant") || null
+            );
+          } else {
+            setWing("");
+            setRoomNumber("");
+            setOccupancyType(null);
+          }
+          setWizardStep(1);
         }
-
-        setWizardStep(1);
+        onboardingStartedRef.current = true;
         setStep("onboarding");
       } catch {
         if (mounted) {
@@ -185,7 +195,7 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
       mounted = false;
       subscription.unsubscribe();
     };
-  }, [onAuthSuccess, sessionRefreshKey]);
+  }, [sessionRefreshKey]);
 
   useEffect(() => {
     if (!accessToken || step !== "onboarding") return;
@@ -255,8 +265,16 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
   );
 
   const availableRoomsForWing = useMemo(
-    () => wingsRooms.filter((r) => r.wing === wing),
-    [wingsRooms, wing]
+    () =>
+      wingsRooms.filter((r) => {
+        if (r.wing !== wing) return false;
+        const selectedIsCurrent = false;
+        if (selectedIsCurrent) return true;
+        if (!occupancyType) return !(r.occupied_owner && r.occupied_tenant);
+        if (occupancyType === "Owner") return !r.occupied_owner;
+        return !r.occupied_tenant;
+      }),
+    [wingsRooms, wing, occupancyType]
   );
 
   const handleGoogleSignIn = async () => {
@@ -305,7 +323,7 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
     setErrorMsg(null);
 
     if (!isPlausiblePhoneInput(authPhone)) {
-      setErrorMsg("Please enter a valid phone number (10 to 15 digits).");
+      setErrorMsg("Please enter a valid 10-digit phone number.");
       return;
     }
     if (!authPassword) {
@@ -341,7 +359,7 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
     setErrorMsg(null);
 
     if (!isPlausiblePhoneInput(authPhone)) {
-      setErrorMsg("Please enter a valid phone number (10 to 15 digits).");
+      setErrorMsg("Please enter a valid 10-digit phone number.");
       return;
     }
     if (authPassword.length < 8) {
@@ -384,23 +402,23 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
       return;
     }
     if (wizardStep === 2 && !isPlausiblePhoneInput(phone)) {
-      setErrorMsg("Please enter a valid phone number (10 to 15 digits).");
+      setErrorMsg("Please enter a valid 10-digit phone number.");
       return;
     }
     if (wizardStep === 3 && !wing) {
       setErrorMsg("Please select your wing.");
       return;
     }
+    if (wizardStep === 4 && !occupancyType) {
+      setErrorMsg("Please choose whether you are the Owner or a Tenant.");
+      return;
+    }
     if (
-      wizardStep === 4 &&
+      wizardStep === 5 &&
       (!roomNumber ||
         !availableRoomsForWing.some((room) => room.room_number === roomNumber))
     ) {
       setErrorMsg("Please select your flat / room number.");
-      return;
-    }
-    if (wizardStep === 5 && !occupancyType) {
-      setErrorMsg("Please choose whether you are the Owner or a Tenant.");
       return;
     }
     if (wizardStep === 6) {
@@ -581,10 +599,11 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
                         <input
                           type="tel"
                           required
-                          inputMode="tel"
+                          inputMode="numeric"
                           autoComplete="tel"
+                          maxLength={10}
                           value={authPhone}
-                          onChange={(e) => setAuthPhone(e.target.value)}
+                          onChange={(e) => setAuthPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
                           placeholder="e.g. 9876543210"
                           className={inputClass}
                         />
@@ -643,10 +662,11 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
                         <input
                           type="tel"
                           required
-                          inputMode="tel"
+                          inputMode="numeric"
                           autoComplete="tel"
+                          maxLength={10}
                           value={authPhone}
-                          onChange={(e) => setAuthPhone(e.target.value)}
+                          onChange={(e) => setAuthPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
                           placeholder="e.g. 9876543210"
                           className={inputClass}
                         />
@@ -931,8 +951,45 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
                   </div>
                 )}
 
-                {/* Step 4: Flat / Room Selection */}
+                {/* Step 4: Owner or Tenant */}
                 {wizardStep === 4 && (
+                  <div className="space-y-4">
+                    <div>
+                      <label className="block text-sm font-semibold text-slate-800 mb-2">
+                        Are you the Owner or a Tenant?{" "}
+                        <span className="text-red-500">*</span>
+                      </label>
+                      <div className="grid grid-cols-2 gap-3">
+                        {(["Owner", "Tenant"] as const).map((type) => (
+                          <button
+                            key={type}
+                            type="button"
+                            onClick={() => {
+                              setErrorMsg(null);
+                              setOccupancyType(type);
+                              setRoomNumber("");
+                            }}
+                            aria-pressed={occupancyType === type}
+                            className={`flex items-center justify-center gap-2 py-3.5 px-3 rounded-xl border text-sm font-semibold transition cursor-pointer ${
+                              occupancyType === type
+                                ? "border-[#2563EB] bg-[#DBEAFE] text-[#1D4ED8]"
+                                : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                            }`}
+                          >
+                            <KeyRound className="w-4 h-4" />
+                            {type}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="mt-2 text-xs text-slate-500">
+                        Select this first so we can show only available flats for you.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Step 5: Flat / Room Selection */}
+                {wizardStep === 5 && (
                   <div>
                     <label className="block text-sm font-semibold text-slate-800 mb-1.5">
                       Select your Flat / Room in Wing {wing || "-"}{" "}
@@ -949,62 +1006,35 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
                         <option value="" disabled>
                           Select room / flat
                         </option>
-                        {availableRoomsForWing.map((r) => (
-                          <option key={r.id} value={r.room_number}>
-                            Flat {r.room_number} ({r.bhk})
-                          </option>
-                        ))}
+                        {availableRoomsForWing.map((r) => {
+                          const occupiedForSelected =
+                            occupancyType === "Owner"
+                              ? r.occupied_owner
+                              : occupancyType === "Tenant"
+                                ? r.occupied_tenant
+                                : r.occupied_owner && r.occupied_tenant;
+                          return (
+                            <option
+                              key={r.id}
+                              value={r.room_number}
+                              disabled={Boolean(occupiedForSelected)}
+                            >
+                              Flat {r.room_number} ({r.bhk})
+                              {occupiedForSelected ? " — Occupied" : ""}
+                            </option>
+                          );
+                        })}
                       </select>
                     </div>
-                    {availableRoomsForWing.length === 0 && (
+                    {availableRoomsForWing.length === 0 ? (
                       <p className="mt-2 text-xs text-amber-700">
-                        No rooms are configured in Wing {wing}. Go back and
-                        choose another wing or contact the admin.
+                        No available rooms in Wing {wing} for {occupancyType || "this occupancy type"}. Go back and choose another wing.
+                      </p>
+                    ) : (
+                      <p className="mt-2 text-xs text-slate-500">
+                        Only available flats for your selected wing and occupancy are shown.
                       </p>
                     )}
-                  </div>
-                )}
-
-                {/* Step 5: Owner or Tenant */}
-                {wizardStep === 5 && (
-                  <div className="space-y-4">
-                    <div>
-                      <label className="block text-sm font-semibold text-slate-800 mb-2">
-                        Are you the Owner or a Tenant?{" "}
-                        <span className="text-red-500">*</span>
-                      </label>
-                      <div className="grid grid-cols-2 gap-3">
-                        {(["Owner", "Tenant"] as const).map((type) => (
-                          <button
-                            key={type}
-                            type="button"
-                            onClick={() => {
-                              setErrorMsg(null);
-                              setOccupancyType(type);
-                            }}
-                            aria-pressed={occupancyType === type}
-                            className={`flex items-center justify-center gap-2 py-3.5 px-3 rounded-xl border text-sm font-semibold transition cursor-pointer ${
-                              occupancyType === type
-                                ? "border-[#2563EB] bg-[#DBEAFE] text-[#1D4ED8]"
-                                : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-                            }`}
-                          >
-                            <KeyRound className="w-4 h-4" />
-                            {type}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="rounded-xl bg-[#DBEAFE] border border-blue-200 px-4 py-3 text-xs text-blue-900 flex items-start gap-2">
-                      <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[#1D4ED8]" />
-                      <span>
-                        After you submit, your details go to the society admin
-                        for approval. Until approved, you will only see a
-                        &ldquo;Wait for Admin Approval&rdquo; message and can
-                        edit your profile.
-                      </span>
-                    </div>
                   </div>
                 )}
 

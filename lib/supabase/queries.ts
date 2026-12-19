@@ -352,12 +352,23 @@ export async function completeResidentProfile(
   // details never silently moves or resets an approved assignment.
   const approved = await getUserRoomMapping(params.id);
   if (approved) {
+    const approvedWing = String(approved.rooms?.wing || '').trim().toUpperCase();
+    const approvedRoom = String(approved.rooms?.room_number || '').trim();
+    const requestedWing = params.wing.trim().toUpperCase();
+    const requestedRoom = params.room_number.trim();
+    if (approvedWing !== requestedWing || approvedRoom !== requestedRoom) {
+      throw new Error('Your flat/room cannot be changed after admin approval. Please contact the society admin.');
+    }
+    if (approved.occupancy_type && approved.occupancy_type !== params.occupancy_type) {
+      throw new Error('Occupancy type cannot be changed after admin approval. Please contact the society admin.');
+    }
+
     const { error: detailsError } = await admin
       .from('resident_details')
       .upsert(
         {
           resident_id: params.id,
-          occupancy_type: params.occupancy_type,
+          occupancy_type: approved.occupancy_type || params.occupancy_type,
           two_wheeler_count: params.two_wheeler_count,
           four_wheeler_count: params.four_wheeler_count,
         },
@@ -368,7 +379,7 @@ export async function completeResidentProfile(
     return {
       user: mapUser(userRow as RawUserRow, true, {
         resident_id: params.id,
-        occupancy_type: params.occupancy_type,
+        occupancy_type: approved.occupancy_type || params.occupancy_type,
         two_wheeler_count: params.two_wheeler_count,
         four_wheeler_count: params.four_wheeler_count,
       }),

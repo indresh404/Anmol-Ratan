@@ -12,9 +12,12 @@ interface RegRequestRow {
   full_name: string;
   email: string;
   phone: string;
-  occupancy_type: 'Owner' | 'Rent';
+  occupancy_type: 'Owner' | 'Tenant';
   status: 'Pending' | 'Approved' | 'Rejected';
   rejection_reason?: string | null;
+  approved_by?: string | null;
+  approved_by_name?: string | null;
+  approved_at?: string | null;
   reviewed_at?: string | null;
   created_at: string;
   rooms?: { wing?: string; room_number?: string; bhk?: string } | Array<{ wing?: string; room_number?: string; bhk?: string }> | null;
@@ -340,7 +343,16 @@ export function RegistrationRequestsClient() {
                 <span className="text-slate-500">Status</span>
                 <StatusBadge status={selected.status.toUpperCase()} />
               </div>
-              {selected.rejection_reason && (
+              {selected.status === 'Approved' && (
+                <div className="flex justify-between gap-3">
+                  <span className="text-slate-500">Approved By</span>
+                  <span className="text-right font-medium text-slate-900">
+                    {selected.approved_by_name || 'Admin'}
+                    {selected.approved_at ? ` · ${new Date(selected.approved_at).toLocaleDateString('en-IN')}` : ''}
+                  </span>
+                </div>
+              )}
+              {selected.status === 'Rejected' && selected.rejection_reason && (
                 <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 mt-2">
                   Rejection Reason: {selected.rejection_reason}
                 </div>

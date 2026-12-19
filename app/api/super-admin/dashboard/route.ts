@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireSuperAdminSession } from '@/lib/super-admin/auth';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
+import { syncOverdueLateFees } from '@/lib/billing/interest';
 
 interface UserRow {
   user_id: string;
@@ -62,6 +63,7 @@ export async function GET() {
 
   try {
     const admin = getSupabaseAdminClient();
+    await syncOverdueLateFees(admin);
     const [usersRes, flatsRes, assignmentsRes, billsRes, paymentsRes, chargesRes] =
       await Promise.all([
         admin.from('users').select('user_id, name, email, type, status'),

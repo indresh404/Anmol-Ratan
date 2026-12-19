@@ -13,16 +13,13 @@
 --   8. public.payments
 --
 -- Supporting tables:
---   9. public.complaints
---  10. public.complaint_upvotes
---  11. public.auth_audit_logs (admin action / authentication audit trail)
---  12. public.admin_credentials
---  13. public.posts
---  14. public.post_votes
---  15. public.expenses
---  16. public.announcements
---  17. public.resident_registration_requests
---  18. public.society_documents
+--   9. public.auth_audit_logs (admin action / authentication audit trail)
+--  10. public.admin_credentials
+--  11. public.posts (admin posts, notices and resident posts/complaints)
+--  12. public.post_votes
+--  13. public.expenses
+--  14. public.announcements
+--  15. public.society_documents
 --
 -- Run this entire file once in a fresh Supabase project's SQL Editor.
 -- It contains complete CREATE definitions only and no legacy migration/patch blocks.
@@ -166,10 +163,18 @@ create table public.resident_details (
     constraint resident_details_reg_status_check
     check (registration_status in ('Pending', 'Approved', 'Rejected')),
   rejection_reason text,
-  reviewed_by uuid references public.users (user_id) on delete set null,
-  reviewed_at timestamptz,
+  approved_by uuid references public.users (user_id) on delete set null,
+  approved_at timestamptz,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  constraint resident_details_approved_fields_check check (
+    registration_status <> 'Approved'
+    or (approved_by is not null and approved_at is not null)
+  ),
+  constraint resident_details_pending_rejected_fields_check check (
+    registration_status = 'Approved'
+    or (approved_by is null and approved_at is null)
+  )
 );
 
 create index idx_resident_details_reg_status
@@ -192,6 +197,29 @@ begin
   ) then
     raise exception 'Resident details can only belong to a resident user.' using errcode = '23514';
   end if;
+
+  if new.registration_status = 'Approved' then
+    if new.approved_by is null then
+      raise exception 'approved_by is required when approving a resident.' using errcode = '23502';
+    end if;
+
+    if not exists (
+      select 1 from public.users
+      where user_id = new.approved_by
+        and type in ('admin', 'super_admin')
+        and status = 'active'
+    ) then
+      raise exception 'approved_by must identify an active authorized admin.' using errcode = '42501';
+    end if;
+
+    if new.approved_at is null then
+      new.approved_at := now();
+    end if;
+  else
+    new.approved_by := null;
+    new.approved_at := null;
+  end if;
+
   return new;
 end;
 $$;
@@ -684,39 +712,6 @@ create trigger trg_sync_bill_status_after_payment_review
   for each row execute function public.sync_bill_status_after_payment_review();
 
 -- ============================================================================
--- SUPPORTING TABLES: RESIDENT COMPLAINTS
--- ============================================================================
-create table public.complaints (
-  complaint_id bigint generated always as identity primary key,
-  resident_id uuid not null references public.users (user_id) on delete cascade,
-  flat_id bigint references public.flats (flat_id) on delete set null,
-  subject text not null
-    constraint complaints_subject_check check (length(btrim(subject)) between 3 and 140),
-  description text not null
-    constraint complaints_description_check check (length(btrim(description)) between 5 and 2000),
-  status text not null default 'Open'
-    constraint complaints_status_check check (status in ('Open', 'In Progress', 'Resolved')),
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
-
-create index idx_complaints_created_at on public.complaints (created_at desc);
-create index idx_complaints_resident on public.complaints (resident_id);
-
-create trigger trg_complaints_updated_at
-  before update on public.complaints
-  for each row execute function public.set_updated_at();
-
-create table public.complaint_upvotes (
-  complaint_id bigint not null references public.complaints (complaint_id) on delete cascade,
-  resident_id uuid not null references public.users (user_id) on delete cascade,
-  created_at timestamptz not null default now(),
-  primary key (complaint_id, resident_id)
-);
-
-create index idx_complaint_upvotes_resident on public.complaint_upvotes (resident_id);
-
--- ============================================================================
 -- SUPPORTING TABLE: AUTH_AUDIT_LOGS
 -- ============================================================================
 create table public.auth_audit_logs (
@@ -981,8 +976,6 @@ alter table public.maintenance_charges enable row level security;
 alter table public.maintenance_bills enable row level security;
 alter table public.bill_items enable row level security;
 alter table public.payments enable row level security;
-alter table public.complaints enable row level security;
-alter table public.complaint_upvotes enable row level security;
 alter table public.auth_audit_logs enable row level security;
 
 grant usage on schema public to authenticated, service_role;
@@ -997,13 +990,10 @@ grant select on public.maintenance_charges to authenticated;
 grant select on public.maintenance_bills to authenticated;
 grant select on public.bill_items to authenticated;
 grant select on public.payments to authenticated;
-grant select on public.complaints to authenticated;
-grant select on public.complaint_upvotes to authenticated;
 grant select on public.auth_audit_logs to authenticated;
 revoke all on public.users, public.resident_details, public.flats,
   public.flat_assignments, public.maintenance_charges, public.maintenance_bills,
-  public.bill_items, public.payments, public.complaints, public.complaint_upvotes,
-  public.auth_audit_logs
+  public.bill_items, public.payments, public.auth_audit_logs
   from anon;
 
 -- users
@@ -1064,15 +1054,6 @@ create policy "Residents read own payments or admin reads all"
   on public.payments for select to authenticated
   using (resident_id = auth.uid() or public.is_admin());
 
--- complaints: authenticated users can read the community board
-create policy "Authenticated users read complaints"
-  on public.complaints for select to authenticated
-  using (true);
-
-create policy "Authenticated users read complaint upvotes"
-  on public.complaint_upvotes for select to authenticated
-  using (true);
-
 -- audit logs: only active Super Admin reads
 create policy "Super admins read auth audit logs"
   on public.auth_audit_logs for select to authenticated
@@ -1087,8 +1068,6 @@ grant select, insert, update, delete on public.maintenance_charges to service_ro
 grant select, insert, update, delete on public.maintenance_bills to service_role;
 grant select, insert, update, delete on public.bill_items to service_role;
 grant select, insert, update, delete on public.payments to service_role;
-grant select, insert, update, delete on public.complaints to service_role;
-grant select, insert, update, delete on public.complaint_upvotes to service_role;
 grant select, insert, update, delete on public.auth_audit_logs to service_role;
 grant usage, select on all sequences in schema public to service_role;
 
@@ -1188,68 +1167,6 @@ create trigger trg_announcements_updated_at
   before update on public.announcements
   for each row execute function public.set_updated_at();
 
--- Legacy standalone discrepancy table retained for schema compatibility.
--- The active resident/admin discrepancy workflow uses public.posts with post_type = 'PROBLEM'.
-create table public.discrepancy_requests (
-  id uuid primary key default gen_random_uuid(),
-  request_code text not null unique,
-  resident_id uuid references public.users (user_id) on delete set null,
-  flat_id bigint references public.flats (flat_id) on delete set null,
-  category text not null,
-  related_ref text,
-  description text not null,
-  status text not null default 'OPEN'
-    constraint discrepancy_requests_status_check
-    check (status in ('OPEN', 'UNDER_REVIEW', 'INFO_REQUIRED', 'RESOLVED', 'REJECTED')),
-  admin_response text,
-  reviewed_by uuid references public.users (user_id) on delete set null,
-  reviewed_at timestamptz,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
-
-create index idx_discrepancy_requests_status
-  on public.discrepancy_requests (status, created_at desc);
-
-create trigger trg_discrepancy_requests_updated_at
-  before update on public.discrepancy_requests
-  for each row execute function public.set_updated_at();
-
--- ============================================================================
--- SUPPORTING TABLE: RESIDENT_REGISTRATION_REQUESTS
--- Used by the admin request approval workflow.
--- ============================================================================
-create table public.resident_registration_requests (
-  id uuid primary key default gen_random_uuid(),
-  full_name text not null,
-  email text not null,
-  phone text not null,
-  flat_id bigint references public.flats (flat_id) on delete set null,
-  occupancy_type text not null default 'Owner'
-    constraint resident_registration_requests_occupancy_check
-    check (occupancy_type in ('Owner', 'Tenant')),
-  status text not null default 'Pending'
-    constraint resident_registration_requests_status_check
-    check (status in ('Pending', 'Approved', 'Rejected')),
-  rejection_reason text,
-  reviewed_by uuid references public.users (user_id) on delete set null,
-  reviewed_at timestamptz,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
-
-create index idx_resident_registration_requests_status
-  on public.resident_registration_requests (status, created_at desc);
-create index idx_resident_registration_requests_email
-  on public.resident_registration_requests (lower(email));
-create unique index uq_resident_registration_requests_pending_email_flat
-  on public.resident_registration_requests (lower(email), flat_id)
-  where status = 'Pending';
-
-create trigger trg_resident_registration_requests_updated_at
-  before update on public.resident_registration_requests
-  for each row execute function public.set_updated_at();
-
 -- ============================================================================
 -- SUPPORTING TABLE: SOCIETY_DOCUMENTS
 -- Metadata for PDFs stored in the private `society-documents` bucket.
@@ -1287,20 +1204,16 @@ alter table public.posts enable row level security;
 alter table public.post_votes enable row level security;
 alter table public.expenses enable row level security;
 alter table public.announcements enable row level security;
-alter table public.discrepancy_requests enable row level security;
-alter table public.resident_registration_requests enable row level security;
 alter table public.society_documents enable row level security;
 
 revoke all on public.posts, public.post_votes, public.expenses, public.announcements,
-  public.discrepancy_requests, public.resident_registration_requests, public.society_documents
+  public.society_documents
   from anon, authenticated;
 
 grant select, insert, update, delete on public.posts to service_role;
 grant select, insert, update, delete on public.post_votes to service_role;
 grant select, insert, update, delete on public.expenses to service_role;
 grant select, insert, update, delete on public.announcements to service_role;
-grant select, insert, update, delete on public.discrepancy_requests to service_role;
-grant select, insert, update, delete on public.resident_registration_requests to service_role;
 grant select, insert, update, delete on public.society_documents to service_role;
 
 -- Admin and Super Admin may read document metadata through the API; writes are

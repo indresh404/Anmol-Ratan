@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import { getAdminSession } from '@/lib/admin/auth';
+import { syncOverdueLateFees } from '@/lib/billing/interest';
 
 export async function GET() {
   try {
@@ -10,6 +11,8 @@ export async function GET() {
     }
 
     const supabase = getSupabaseAdminClient();
+
+    await syncOverdueLateFees(supabase);
 
     const [
       { count: totalFlats, error: flatsErr },
@@ -26,9 +29,9 @@ export async function GET() {
         .order('billing_month', { ascending: false })
         .limit(6),
       supabase
-        .from('resident_registration_requests')
+        .from('resident_details')
         .select('*', { count: 'exact', head: true })
-        .eq('status', 'Pending'),
+        .eq('registration_status', 'Pending'),
     ]);
 
     const firstError = flatsErr || recentErr || reqErr;

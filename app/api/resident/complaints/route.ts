@@ -11,23 +11,24 @@ const createSchema = z.object({
 
 const upvoteSchema = z.object({
   action: z.literal("toggle_upvote"),
-  complaint_id: z.coerce.number().int().positive(),
+  complaint_id: z.string().uuid("Invalid post ID."),
 });
 
 const requestSchema = z.union([createSchema, upvoteSchema]);
 
-interface ComplaintRow {
-  complaint_id: number | string;
-  resident_id: string;
-  flat_id: number | string | null;
-  subject: string;
+interface PostRow {
+  id: string;
+  title: string;
   description: string;
+  category: string | null;
+  created_by: string | null;
+  flat_id: number | string | null;
   status: string;
   created_at: string;
 }
 
-interface UpvoteRow {
-  complaint_id: number | string;
+interface VoteRow {
+  post_id: string;
   resident_id: string;
 }
 
@@ -65,48 +66,49 @@ async function getActiveResident(token: string) {
 
 async function loadComplaints(userId: string) {
   const admin = getSupabaseAdminClient();
-  const [complaintsRes, upvotesRes, usersRes, flatsRes] = await Promise.all([
+  const [postsRes, votesRes, usersRes, flatsRes] = await Promise.all([
     admin
-      .from("complaints")
-      .select("complaint_id, resident_id, flat_id, subject, description, status, created_at")
+      .from("posts")
+      .select("id, title, description, category, created_by, flat_id, status, created_at")
+      .eq("post_type", "PROBLEM")
       .order("created_at", { ascending: false })
       .limit(100),
-    admin.from("complaint_upvotes").select("complaint_id, resident_id"),
+    admin.from("post_votes").select("post_id, resident_id"),
     admin.from("users").select("user_id, name, email"),
     admin.from("flats").select("flat_id, wing, room_no"),
   ]);
-  for (const res of [complaintsRes, upvotesRes, usersRes, flatsRes]) {
+  for (const res of [postsRes, votesRes, usersRes, flatsRes]) {
     if (res.error) throw new Error(res.error.message);
   }
 
-  const complaints = (complaintsRes.data ?? []) as ComplaintRow[];
-  const upvotes = (upvotesRes.data ?? []) as UpvoteRow[];
+  const posts = (postsRes.data ?? []) as PostRow[];
+  const votes = (votesRes.data ?? []) as VoteRow[];
   const users = new Map(((usersRes.data ?? []) as UserRow[]).map((u) => [u.user_id, u]));
   const flats = new Map(
     ((flatsRes.data ?? []) as FlatRow[]).map((f) => [String(f.flat_id), f])
   );
 
-  const upvotesByComplaint = new Map<string, UpvoteRow[]>();
-  for (const upvote of upvotes) {
-    const key = String(upvote.complaint_id);
-    upvotesByComplaint.set(key, [...(upvotesByComplaint.get(key) ?? []), upvote]);
+  const votesByPost = new Map<string, VoteRow[]>();
+  for (const vote of votes) {
+    const key = vote.post_id;
+    votesByPost.set(key, [...(votesByPost.get(key) ?? []), vote]);
   }
 
-  return complaints.map((complaint) => {
-    const user = users.get(complaint.resident_id);
-    const flat = complaint.flat_id ? flats.get(String(complaint.flat_id)) : null;
-    const complaintUpvotes = upvotesByComplaint.get(String(complaint.complaint_id)) ?? [];
+  return posts.map((post) => {
+    const user = post.created_by ? users.get(post.created_by) : undefined;
+    const flat = post.flat_id ? flats.get(String(post.flat_id)) : undefined;
+    const postVotes = votesByPost.get(post.id) ?? [];
     return {
-      complaint_id: Number(complaint.complaint_id),
-      resident_id: complaint.resident_id,
+      complaint_id: post.id,
+      resident_id: post.created_by ?? "",
       resident_name: user?.name || user?.email || "Resident",
       flat_label: flat ? `${flat.wing}-${flat.room_no}` : null,
-      subject: complaint.subject,
-      description: complaint.description,
-      status: complaint.status,
-      created_at: complaint.created_at,
-      upvote_count: complaintUpvotes.length,
-      upvoted_by_me: complaintUpvotes.some((upvote) => upvote.resident_id === userId),
+      subject: post.title,
+      description: post.description,
+      status: post.status,
+      created_at: post.created_at,
+      upvote_count: postVotes.length,
+      upvoted_by_me: postVotes.some((vote) => vote.resident_id === userId),
     };
   });
 }
@@ -164,54 +166,57 @@ export async function POST(req: NextRequest) {
       if (assignmentError) throw new Error(assignmentError.message);
 
       const { data: inserted, error: insertError } = await admin
-        .from("complaints")
+        .from("posts")
         .insert({
-          resident_id: authUser.id,
-          flat_id: assignment?.flat_id ?? null,
-          subject: parsed.data.subject,
+          post_type: "PROBLEM",
+          title: parsed.data.subject,
           description: parsed.data.description,
-          status: "Open",
+          category: "Complaint",
+          created_by: authUser.id,
+          flat_id: assignment?.flat_id ?? null,
+          status: "OPEN",
         })
-        .select("complaint_id")
+        .select("id")
         .single();
       if (insertError) throw new Error(insertError.message);
 
       const complaints = await loadComplaints(authUser.id);
       return NextResponse.json({
         ok: true,
-        complaint_id: Number(inserted.complaint_id),
+        complaint_id: inserted.id,
         complaints,
       });
     }
 
-    const { data: complaint, error: complaintError } = await admin
-      .from("complaints")
-      .select("complaint_id")
-      .eq("complaint_id", parsed.data.complaint_id)
+    const { data: post, error: postError } = await admin
+      .from("posts")
+      .select("id")
+      .eq("id", parsed.data.complaint_id)
+      .eq("post_type", "PROBLEM")
       .maybeSingle();
-    if (complaintError) throw new Error(complaintError.message);
-    if (!complaint) {
-      return NextResponse.json({ error: "Complaint not found." }, { status: 404 });
+    if (postError) throw new Error(postError.message);
+    if (!post) {
+      return NextResponse.json({ error: "Post not found." }, { status: 404 });
     }
 
     const { data: existing, error: existingError } = await admin
-      .from("complaint_upvotes")
-      .select("complaint_id")
-      .eq("complaint_id", parsed.data.complaint_id)
+      .from("post_votes")
+      .select("id")
+      .eq("post_id", parsed.data.complaint_id)
       .eq("resident_id", authUser.id)
       .maybeSingle();
     if (existingError) throw new Error(existingError.message);
 
     if (existing) {
       const { error: deleteError } = await admin
-        .from("complaint_upvotes")
+        .from("post_votes")
         .delete()
-        .eq("complaint_id", parsed.data.complaint_id)
+        .eq("post_id", parsed.data.complaint_id)
         .eq("resident_id", authUser.id);
       if (deleteError) throw new Error(deleteError.message);
     } else {
-      const { error: insertError } = await admin.from("complaint_upvotes").insert({
-        complaint_id: parsed.data.complaint_id,
+      const { error: insertError } = await admin.from("post_votes").insert({
+        post_id: parsed.data.complaint_id,
         resident_id: authUser.id,
       });
       if (insertError) throw new Error(insertError.message);

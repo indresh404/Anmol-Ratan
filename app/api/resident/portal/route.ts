@@ -4,6 +4,7 @@ import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { verifySupabaseAccessToken } from "@/lib/supabase/server";
 import { MONTH_NAMES } from "@/lib/society";
 import { removePaymentProof, uploadPaymentProof } from "@/lib/storage/payment-proofs";
+import { syncOverdueLateFees } from "@/lib/billing/interest";
 
 interface UserRow {
   user_id: string;
@@ -19,6 +20,10 @@ interface DetailsRow {
   occupancy_type: "Owner" | "Tenant";
   two_wheeler_count: number;
   four_wheeler_count: number;
+  registration_status: "Pending" | "Approved" | "Rejected";
+  rejection_reason: string | null;
+  approved_by: string | null;
+  approved_at: string | null;
 }
 
 interface AssignmentRow {
@@ -122,10 +127,12 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "This account is not an active resident." }, { status: 403 });
     }
 
+    await syncOverdueLateFees(admin);
+
     const [detailsRes, assignmentRes, paymentsRes] = await Promise.all([
       admin
         .from("resident_details")
-        .select("resident_id, occupancy_type, two_wheeler_count, four_wheeler_count")
+        .select("resident_id, occupancy_type, two_wheeler_count, four_wheeler_count, registration_status, rejection_reason, approved_by, approved_at")
         .eq("resident_id", authUser.id)
         .maybeSingle(),
       admin
@@ -311,7 +318,9 @@ export async function GET(req: NextRequest) {
           four_wheeler_count: details?.four_wheeler_count ?? 0,
           profile_completed: Boolean(details),
         },
-        approved: Boolean(assignment),
+        approved: details
+          ? details.registration_status === "Approved" || Boolean(assignment)
+          : Boolean(assignment),
         assignment: assignment
           ? {
               assignment_id: Number(assignment.assignment_id),
@@ -406,6 +415,8 @@ export async function POST(req: NextRequest) {
     if (!userData || userData.type !== "resident" || userData.status !== "active") {
       return NextResponse.json({ error: "This account is not an active resident." }, { status: 403 });
     }
+
+    await syncOverdueLateFees(admin);
 
     const { data: billData, error: billError } = await admin
       .from("maintenance_bills")

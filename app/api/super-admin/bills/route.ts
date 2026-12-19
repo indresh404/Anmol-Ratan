@@ -4,12 +4,21 @@ import { requireSuperAdminSession } from '@/lib/super-admin/auth';
 import { recordSuperAdminAction } from '@/lib/super-admin/database';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import { MONTH_NAMES } from '@/lib/society';
+import {
+  defaultBillDueDate,
+  resolveBillDueDate,
+  syncOverdueLateFees,
+} from '@/lib/billing/interest';
 
 const generateSchema = z.object({
   action: z.literal('generate').default('generate'),
   billing_year: z.coerce.number().int().min(2000).max(2200),
   billing_month: z.coerce.number().int().min(1).max(12),
-  due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter a valid due date.'),
+  due_date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter a valid due date.')
+    .optional()
+    .or(z.literal('')),
   assignment_ids: z.array(z.coerce.number().int().positive()).optional(),
 });
 
@@ -23,7 +32,11 @@ const billItemSchema = z.object({
 const updateSchema = z.object({
   action: z.literal('update_bill'),
   bill_id: z.coerce.number().int().positive(),
-  due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter a valid due date.'),
+  due_date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter a valid due date.')
+    .optional()
+    .or(z.literal('')),
   late_fee: z.coerce.number().min(0).max(999999),
   items: z.array(billItemSchema).optional(),
 });
@@ -195,12 +208,7 @@ export async function GET(request: NextRequest) {
         : now.getMonth() + 1;
     const today = new Date().toISOString().slice(0, 10);
 
-    const overdueRes = await admin
-      .from('maintenance_bills')
-      .update({ status: 'Overdue' })
-      .eq('status', 'Pending')
-      .lt('due_date', today);
-    if (overdueRes.error) throw new Error(overdueRes.error.message);
+    await syncOverdueLateFees(admin, { today });
 
     const [flatsRes, assignmentsRes, usersRes, detailsRes, chargesRes, billsRes, itemsRes, paymentsRes] =
       await Promise.all([
@@ -321,7 +329,7 @@ export async function GET(request: NextRequest) {
         periodBills.set(String(bill.flat_id), bill);
       }
     }
-    const periodDefaultDueDate = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}-15`;
+    const periodDefaultDueDate = defaultBillDueDate(selectedYear, selectedMonth);
 
     const flatEntries = flats.map((flat) => {
       const key = String(flat.flat_id);
@@ -441,7 +449,11 @@ export async function POST(request: NextRequest) {
     const admin = getSupabaseAdminClient();
 
     if (parsed.data.action === 'generate') {
-      const { billing_year, billing_month, due_date, assignment_ids } = parsed.data;
+      const { billing_year, billing_month, assignment_ids } = parsed.data;
+      const due_date =
+        parsed.data.due_date && parsed.data.due_date.trim()
+          ? parsed.data.due_date.trim()
+          : defaultBillDueDate(billing_year, billing_month);
       const [flatsRes, assignmentsRes, detailsRes, chargesRes, existingRes] = await Promise.all([
         admin.from('flats').select('flat_id, wing, room_no, bhk'),
         admin
@@ -604,14 +616,19 @@ export async function POST(request: NextRequest) {
     }
 
     // update_bill
-    const { bill_id, due_date, late_fee, items } = parsed.data;
+    const { bill_id, late_fee, items } = parsed.data;
     const { data: billData, error: billError } = await admin
       .from('maintenance_bills')
-      .select('bill_id, flat_id, billing_month, billing_year, base_amount, late_fee, total_amount')
+      .select('bill_id, flat_id, billing_month, billing_year, base_amount, late_fee, total_amount, due_date')
       .eq('bill_id', bill_id)
       .maybeSingle();
     if (billError) throw new Error(billError.message);
     if (!billData) return NextResponse.json({ error: 'Bill not found.' }, { status: 404 });
+
+    const due_date =
+      parsed.data.due_date && parsed.data.due_date.trim()
+        ? parsed.data.due_date.trim()
+        : resolveBillDueDate(billData.due_date, billData.billing_year, billData.billing_month);
 
     const [paymentsRes, existingItemsRes, flatsRes] = await Promise.all([
       admin.from('payments').select('amount, status').eq('bill_id', bill_id),

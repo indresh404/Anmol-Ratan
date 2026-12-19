@@ -27,7 +27,7 @@ import {
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 interface ComplaintItem {
-  complaint_id: number;
+  complaint_id: string;
   resident_id: string;
   resident_name: string;
   flat_label: string | null;
@@ -65,7 +65,7 @@ export default function ResidentDashboardPage() {
   const [subject, setSubject] = useState("");
   const [description, setDescription] = useState("");
   const [postingComplaint, setPostingComplaint] = useState(false);
-  const [upvotingId, setUpvotingId] = useState<number | null>(null);
+  const [upvotingId, setUpvotingId] = useState<string | null>(null);
 
   const loadComplaints = useCallback(async () => {
     setComplaintsLoading(true);
@@ -141,7 +141,7 @@ export default function ResidentDashboardPage() {
     }
   }
 
-  async function handleToggleUpvote(complaintId: number) {
+  async function handleToggleUpvote(complaintId: string) {
     if (upvotingId !== null) return;
     setUpvotingId(complaintId);
     setComplaintsError("");

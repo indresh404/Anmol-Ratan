@@ -3,6 +3,7 @@ import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import { getAdminSession } from '@/lib/admin/auth';
 import { fetchAllPaginated } from '@/lib/admin/pagination';
 import { computeBillStatus, isVerifiedPaymentStatus } from '@/lib/admin/calculations';
+import { defaultBillDueDate, syncOverdueLateFees } from '@/lib/billing/interest';
 
 export async function GET() {
   try {
@@ -12,6 +13,8 @@ export async function GET() {
     }
 
     const supabase = getSupabaseAdminClient();
+
+    await syncOverdueLateFees(supabase);
 
     const [
       { data: billsRows, error: billsErr },
@@ -186,15 +189,27 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const billingYear = Number(body?.billingYear);
     const billingMonth = Number(body?.billingMonth);
-    const dueDate = String(body?.dueDate || '');
     const wing = String(body?.wing || 'ALL');
 
-    if (!billingYear || !billingMonth || !dueDate) {
+    if (
+      !Number.isInteger(billingYear) ||
+      billingYear < 2000 ||
+      billingYear > 2200 ||
+      !Number.isInteger(billingMonth) ||
+      billingMonth < 1 ||
+      billingMonth > 12
+    ) {
       return NextResponse.json(
-        { error: 'Billing month, year, and due date are required.' },
+        { error: 'A valid billing month and year are required.' },
         { status: 400 }
       );
     }
+
+    const requestedDueDate = String(body?.dueDate || '').trim();
+    const dueDate =
+      /^\d{4}-\d{2}-\d{2}$/.test(requestedDueDate)
+        ? requestedDueDate
+        : defaultBillDueDate(billingYear, billingMonth);
 
     const supabase = getSupabaseAdminClient();
 
@@ -233,19 +248,19 @@ export async function POST(request: NextRequest) {
     }
 
     const rows = (flats || [])
-      .filter((f) => !existingFlatIds.has(f.flat_id))
+      .filter((f) => !existingFlatIds.has(f.flat_id) && assignByFlat.has(f.flat_id))
       .map((f) => {
         const baseRupees = f.bhk === 1 ? 1800 : 2000;
         return {
           flat_id: f.flat_id,
-          assignment_id: assignByFlat.get(f.flat_id) || null,
+          assignment_id: assignByFlat.get(f.flat_id) as number,
           billing_month: billingMonth,
           billing_year: billingYear,
           base_amount: baseRupees,
           late_fee: 0,
           total_amount: baseRupees,
           due_date: dueDate,
-          status: 'unpaid',
+          status: 'Pending',
         };
       });
 

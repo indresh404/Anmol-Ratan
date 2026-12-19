@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import { getAdminSession } from '@/lib/admin/auth';
 import { fetchAllPaginated } from '@/lib/admin/pagination';
+import { syncOverdueLateFees } from '@/lib/billing/interest';
 
 export async function GET() {
   try {
@@ -11,6 +12,7 @@ export async function GET() {
     }
 
     const supabase = getSupabaseAdminClient();
+    await syncOverdueLateFees(supabase);
     const [
       { data: payRows, error: payErr },
       { data: billRows, error: billErr },

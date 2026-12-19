@@ -13,120 +13,107 @@ export async function POST(
     }
 
     const startedAt = Date.now();
-    const { id } = await context.params;
+    const { id: residentId } = await context.params;
     const supabase = getSupabaseAdminClient();
 
-    // 1. Fetch and verify request is still Pending
-    const { data: reqRow, error: reqErr } = await supabase
-      .from('resident_registration_requests')
-      .select('id, full_name, email, phone, flat_id, occupancy_type, status')
-      .eq('id', id)
-      .maybeSingle();
+    const [detailsRes, userRes, pendingRes, activeRes] = await Promise.all([
+      supabase
+        .from('resident_details')
+        .select('resident_id, occupancy_type, registration_status, rejection_reason')
+        .eq('resident_id', residentId)
+        .maybeSingle(),
+      supabase
+        .from('users')
+        .select('user_id, name, email, phone, type, status')
+        .eq('user_id', residentId)
+        .maybeSingle(),
+      supabase
+        .from('flat_assignments')
+        .select('assignment_id, resident_id, flat_id, approval_status, ended_at')
+        .eq('resident_id', residentId)
+        .eq('approval_status', 'Pending')
+        .is('ended_at', null)
+        .maybeSingle(),
+      supabase
+        .from('flat_assignments')
+        .select('assignment_id, resident_id, flat_id, approval_status, ended_at')
+        .eq('resident_id', residentId)
+        .eq('approval_status', 'Approved')
+        .is('ended_at', null)
+        .maybeSingle(),
+    ]);
 
-    if (reqErr || !reqRow) {
-      return NextResponse.json({ error: 'Registration request not found.' }, { status: 404 });
+    if (detailsRes.error) throw new Error(detailsRes.error.message);
+    if (userRes.error) throw new Error(userRes.error.message);
+    if (pendingRes.error) throw new Error(pendingRes.error.message);
+    if (activeRes.error) throw new Error(activeRes.error.message);
+
+    const details = detailsRes.data;
+    const user = userRes.data;
+    const pendingAssignment = pendingRes.data;
+    const activeAssignment = activeRes.data;
+
+    if (!details || !user) {
+      return NextResponse.json({ error: 'Resident registration request not found.' }, { status: 404 });
     }
-
-    if (reqRow.status !== 'Pending') {
+    if (details.registration_status !== 'Pending') {
       return NextResponse.json(
-        { error: `Request has already been ${reqRow.status.toLowerCase()}.` },
+        { error: `Request has already been ${details.registration_status.toLowerCase()}.` },
         { status: 409 }
       );
     }
-
-    const email = reqRow.email.trim().toLowerCase();
-
-    // 2. Locate existing user via indexed public.users lookup
-    const { data: existingUser } = await supabase
-      .from('users')
-      .select('user_id')
-      .ilike('email', email)
-      .maybeSingle();
-
-    let userId = existingUser?.user_id;
-    if (!userId) {
-      const { data: createdAuth, error: authErr } = await supabase.auth.admin.createUser({
-        email,
-        email_confirm: true,
-      });
-      if (authErr || !createdAuth.user) {
-        return NextResponse.json(
-          { error: authErr?.message || 'Failed to create Auth account.' },
-          { status: 500 }
-        );
-      }
-      userId = createdAuth.user.id;
+    if (!pendingAssignment && !activeAssignment) {
+      return NextResponse.json(
+        { error: 'No flat assignment is attached to this registration. Ask the resident to complete their profile first.' },
+        { status: 400 }
+      );
     }
 
-    // 3. Upsert public.users with Resident role & active status
-    const { error: userErr } = await supabase.from('users').upsert(
-      {
-        user_id: userId,
-        email,
-        name: reqRow.full_name,
-        phone: reqRow.phone,
-        type: 'resident',
-        status: 'active',
-      },
-      { onConflict: 'user_id' }
-    );
+    const now = new Date().toISOString();
 
-    if (userErr) {
-      return NextResponse.json({ error: userErr.message }, { status: 500 });
-    }
-
-    // 4. Upsert public.resident_details
-    const { error: detailsErr } = await supabase.from('resident_details').upsert(
-      {
-        resident_id: userId,
-        occupancy_type: reqRow.occupancy_type,
-      },
-      { onConflict: 'resident_id' }
-    );
-
-    if (detailsErr) {
-      return NextResponse.json({ error: detailsErr.message }, { status: 500 });
-    }
-
-    // 5. Create or update public.flat_assignments (prevent duplicate resident-to-flat assignments)
-    const { data: existingAssign } = await supabase
-      .from('flat_assignments')
-      .select('assignment_id')
-      .eq('resident_id', userId)
-      .eq('flat_id', reqRow.flat_id)
-      .maybeSingle();
-
-    if (!existingAssign) {
-      const { error: assignErr } = await supabase.from('flat_assignments').insert({
-        resident_id: userId,
-        flat_id: reqRow.flat_id,
-        approval_status: 'Approved',
-        approved_by: session.userId,
-        approved_at: new Date().toISOString(),
-      });
-      if (assignErr) {
-        return NextResponse.json({ error: assignErr.message }, { status: 500 });
-      }
-    }
-
-    // 6. Mark request Approved
-    const { error: updErr } = await supabase
-      .from('resident_registration_requests')
+    const { error: detailsUpdateError } = await supabase
+      .from('resident_details')
       .update({
-        status: 'Approved',
-        reviewed_by: session.userId,
-        reviewed_at: new Date().toISOString(),
+        registration_status: 'Approved',
+        rejection_reason: null,
+        approved_by: session.userId,
+        approved_at: now,
       })
-      .eq('id', reqRow.id)
-      .eq('status', 'Pending');
-
-    if (updErr) {
-      return NextResponse.json({ error: updErr.message }, { status: 500 });
+      .eq('resident_id', residentId)
+      .eq('registration_status', 'Pending');
+    if (detailsUpdateError) {
+      return NextResponse.json({ error: detailsUpdateError.message }, { status: 500 });
     }
 
-    // 7. Trigger password setup email
-    const { error: emailErr } = await supabase.auth.resetPasswordForEmail(email);
-    console.info(`[admin/approve] request=${id} completed in ${Date.now() - startedAt}ms`);
+    if (pendingAssignment) {
+      const { error: assignError } = await supabase
+        .from('flat_assignments')
+        .update({
+          approval_status: 'Approved',
+          approved_by: session.userId,
+          approved_at: now,
+        })
+        .eq('assignment_id', pendingAssignment.assignment_id)
+        .eq('approval_status', 'Pending');
+      if (assignError) {
+        await supabase
+          .from('resident_details')
+          .update({
+            registration_status: 'Pending',
+            rejection_reason: null,
+            approved_by: null,
+            approved_at: null,
+          })
+          .eq('resident_id', residentId);
+        return NextResponse.json({ error: assignError.message }, { status: 500 });
+      }
+    }
+
+    const email = String(user.email || '').trim().toLowerCase();
+    const { error: emailErr } = email
+      ? await supabase.auth.resetPasswordForEmail(email)
+      : { error: new Error('Resident email is missing.') };
+    console.info(`[admin/approve] resident=${residentId} completed in ${Date.now() - startedAt}ms`);
 
     return NextResponse.json({
       ok: true,

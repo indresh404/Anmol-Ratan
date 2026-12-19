@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import ResidentShell from "@/components/resident/ResidentShell";
+import { BillRecheckButton } from "@/components/resident/BillRecheckButton";
 import {
   formatCurrency,
   formatDate,
@@ -907,6 +908,10 @@ export default function PendingMaintenancePage() {
                           </button>
                         </>
                       )}
+                      <BillRecheckButton
+                        bill={activeBill}
+                        className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 min-h-[46px] px-4 py-2 rounded-xl border border-amber-300 bg-amber-50 text-xs sm:text-sm font-semibold text-amber-800 hover:bg-amber-100 shrink-0"
+                      />
                     </div>
                   </>
                 ) : (

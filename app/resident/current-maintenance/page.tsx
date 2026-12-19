@@ -2,6 +2,7 @@
 
 import { AlertCircle, Download, Printer, Receipt } from "lucide-react";
 import ResidentShell from "@/components/resident/ResidentShell";
+import { BillRecheckButton } from "@/components/resident/BillRecheckButton";
 import { useResidentPortal } from "@/components/resident/useResidentPortal";
 import { SOCIETY, formatBillDate, formatBillMonth } from "@/lib/society";
 
@@ -38,6 +39,10 @@ export default function CurrentMaintenancePage() {
         ) : data && latestBill ? (
           <>
             <div className="no-print mx-auto w-full max-w-[820px] flex flex-wrap justify-end gap-2">
+              <BillRecheckButton
+                bill={latestBill}
+                className="inline-flex items-center gap-2 min-h-[40px] mr-auto rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-100"
+              />
               <button
                 type="button"
                 onClick={() => window.print()}

@@ -21,7 +21,7 @@ import {
 import { PageHeader } from '@/components/super-admin/PageHeader';
 import { StatusBadge } from '@/components/super-admin/StatusBadge';
 import { formatINR } from '@/lib/super-admin/money';
-import { MONTH_NAMES } from '@/lib/society';
+import { MONTH_NAMES, SOCIETY } from '@/lib/society';
 
 interface BillItem {
   item_id: number;
@@ -121,7 +121,9 @@ function formatDate(value: string): string {
 }
 
 function defaultDueDateFor(year: number, month: number): string {
-  return `${year}-${String(month).padStart(2, '0')}-15`;
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const dueDay = Math.min(Math.max(SOCIETY.dueDay, 1), lastDay);
+  return `${year}-${String(month).padStart(2, '0')}-${String(dueDay).padStart(2, '0')}`;
 }
 
 function roundMoney(value: number): number {

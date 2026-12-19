@@ -12,11 +12,20 @@
 --   7. public.bill_items
 --   8. public.payments
 --
--- Supporting security table:
---   9. public.auth_audit_logs (admin action / authentication audit trail)
+-- Supporting tables:
+--   9. public.complaints
+--  10. public.complaint_upvotes
+--  11. public.auth_audit_logs (admin action / authentication audit trail)
+--  12. public.admin_credentials
+--  13. public.posts
+--  14. public.post_votes
+--  15. public.expenses
+--  16. public.announcements
+--  17. public.resident_registration_requests
+--  18. public.society_documents
 --
 -- Run this entire file once in a fresh Supabase project's SQL Editor.
--- It is CREATE-only and intentionally contains no ALTER/UPDATE patch blocks.
+-- It contains complete CREATE definitions only and no legacy migration/patch blocks.
 -- ============================================================================
 
 create extension if not exists "pgcrypto";
@@ -1154,6 +1163,7 @@ create table public.expenses (
 );
 
 create index idx_expenses_date on public.expenses (expense_date desc);
+create index idx_expenses_category on public.expenses (category);
 
 create trigger trg_expenses_updated_at
   before update on public.expenses
@@ -1165,17 +1175,44 @@ create table public.announcements (
   message text not null,
   scope text not null default 'All Residents',
   status text not null default 'PUBLISHED'
-    constraint announcements_status_check check (status in ('PUBLISHED', 'DRAFT')),
+    constraint announcements_status_check check (status in ('PUBLISHED', 'DRAFT', 'ARCHIVED')),
   created_by uuid references public.users (user_id) on delete set null,
-  published_at timestamptz,
+  published_at timestamptz default now(),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
 
-create index idx_announcements_published_at on public.announcements (published_at desc);
+create index idx_announcements_status on public.announcements (status, published_at desc);
 
 create trigger trg_announcements_updated_at
   before update on public.announcements
+  for each row execute function public.set_updated_at();
+
+-- Legacy standalone discrepancy table retained for schema compatibility.
+-- The active resident/admin discrepancy workflow uses public.posts with post_type = 'PROBLEM'.
+create table public.discrepancy_requests (
+  id uuid primary key default gen_random_uuid(),
+  request_code text not null unique,
+  resident_id uuid references public.users (user_id) on delete set null,
+  flat_id bigint references public.flats (flat_id) on delete set null,
+  category text not null,
+  related_ref text,
+  description text not null,
+  status text not null default 'OPEN'
+    constraint discrepancy_requests_status_check
+    check (status in ('OPEN', 'UNDER_REVIEW', 'INFO_REQUIRED', 'RESOLVED', 'REJECTED')),
+  admin_response text,
+  reviewed_by uuid references public.users (user_id) on delete set null,
+  reviewed_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index idx_discrepancy_requests_status
+  on public.discrepancy_requests (status, created_at desc);
+
+create trigger trg_discrepancy_requests_updated_at
+  before update on public.discrepancy_requests
   for each row execute function public.set_updated_at();
 
 -- ============================================================================
@@ -1205,6 +1242,9 @@ create index idx_resident_registration_requests_status
   on public.resident_registration_requests (status, created_at desc);
 create index idx_resident_registration_requests_email
   on public.resident_registration_requests (lower(email));
+create unique index uq_resident_registration_requests_pending_email_flat
+  on public.resident_registration_requests (lower(email), flat_id)
+  where status = 'Pending';
 
 create trigger trg_resident_registration_requests_updated_at
   before update on public.resident_registration_requests
@@ -1247,17 +1287,19 @@ alter table public.posts enable row level security;
 alter table public.post_votes enable row level security;
 alter table public.expenses enable row level security;
 alter table public.announcements enable row level security;
+alter table public.discrepancy_requests enable row level security;
 alter table public.resident_registration_requests enable row level security;
 alter table public.society_documents enable row level security;
 
 revoke all on public.posts, public.post_votes, public.expenses, public.announcements,
-  public.resident_registration_requests, public.society_documents
+  public.discrepancy_requests, public.resident_registration_requests, public.society_documents
   from anon, authenticated;
 
 grant select, insert, update, delete on public.posts to service_role;
 grant select, insert, update, delete on public.post_votes to service_role;
 grant select, insert, update, delete on public.expenses to service_role;
 grant select, insert, update, delete on public.announcements to service_role;
+grant select, insert, update, delete on public.discrepancy_requests to service_role;
 grant select, insert, update, delete on public.resident_registration_requests to service_role;
 grant select, insert, update, delete on public.society_documents to service_role;
 

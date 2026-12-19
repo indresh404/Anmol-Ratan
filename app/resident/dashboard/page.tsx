@@ -213,29 +213,38 @@ export default function ResidentDashboardPage() {
   return (
     <ResidentShell>
       <div className="space-y-5 sm:space-y-6 text-slate-900">
-        <section className="bg-white rounded-[20px] border border-slate-200 p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <p className="text-xs font-medium uppercase tracking-wider text-[#2563EB]">Resident Portal</p>
-            <h1 className="mt-1 text-xl sm:text-2xl font-semibold tracking-[-0.03em]">
-              Welcome{profile?.name ? `, ${profile.name}` : ""}
-            </h1>
-            <p className="mt-1 text-sm text-slate-600">
-              {flat
-                ? `Wing ${flat.wing} · Flat ${flat.room_no} · ${flat.bhk} BHK`
-                : data
-                  ? "Your flat assignment is pending approval."
-                  : "View your maintenance bills and payment status."}
-            </p>
+        <section className="bg-white rounded-[20px] border border-slate-200 p-5 sm:p-6 shadow-xs">
+          <p className="text-xs font-medium uppercase tracking-wider text-[#2563EB]">Resident Dashboard</p>
+          <h1 className="mt-1 text-xl sm:text-2xl font-semibold tracking-[-0.02em] text-slate-900">
+            Hello{profile?.name ? `, ${profile.name.split(" ")[0]}` : ""}
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            {flat ? `Flat ${flat.wing}-${flat.room_no}` : "Your flat is waiting for approval."}
+          </p>
+
+          <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <p className="text-xs text-slate-500">Amount Due</p>
+              <p className="mt-1 text-xl font-semibold text-slate-900">{formatCurrency(data?.summary.totalOutstanding ?? 0)}</p>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <p className="text-xs text-slate-500">Latest Bill</p>
+              <p className="mt-1 text-base font-semibold text-slate-900">{latestBill ? latestBill.period_label : "No bill yet"}</p>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <p className="text-xs text-slate-500">Status</p>
+              <p className="mt-1 text-base font-semibold text-slate-900">{latestBill ? latestBill.payment_status : "—"}</p>
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={() => void refresh()}
-            disabled={loading || refreshing}
-            className="inline-flex items-center justify-center gap-2 min-h-[40px] px-4 py-2 rounded-xl border border-slate-300 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60 shrink-0"
-          >
-            <RefreshCw className={`w-4 h-4 ${refreshing ? "animate-spin" : ""}`} />
-            {refreshing ? "Refreshing..." : "Refresh"}
-          </button>
+
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Link href="/resident/current-maintenance" className="inline-flex items-center justify-center min-h-[42px] px-4 rounded-xl bg-[#2563EB] text-sm font-semibold text-white hover:bg-blue-700">
+              View Current Bill
+            </Link>
+            <Link href="/resident/pending-maintenance" className="inline-flex items-center justify-center min-h-[42px] px-4 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50">
+              Pay / Pending Bills
+            </Link>
+          </div>
         </section>
 
         {error && (
@@ -253,6 +262,37 @@ export default function ResidentDashboardPage() {
             </button>
           </div>
         )}
+
+        <section className="rounded-[20px] border border-slate-200 bg-white shadow-xs overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-100">
+            <h3 className="text-sm font-semibold text-slate-900">📢 Society Announcements</h3>
+            <p className="text-xs text-slate-500 mt-0.5">Latest updates from admin/society office.</p>
+          </div>
+          <div className="p-4">
+            {announcementsLoading ? (
+              <div className="space-y-3">
+                <div className="h-14 rounded-xl bg-slate-100 animate-pulse" />
+                <div className="h-14 rounded-xl bg-slate-100 animate-pulse" />
+              </div>
+            ) : announcements.length === 0 ? (
+              <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-4 text-sm text-slate-600">
+                No announcements right now.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {announcements.slice(0, 3).map((item) => (
+                  <div key={String(item.id)} className="rounded-xl border border-blue-100 bg-blue-50/40 p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <p className="text-sm font-semibold text-slate-900">{item.title}</p>
+                      <span className="shrink-0 text-[11px] text-slate-500">{item.publishedDate || ""}</span>
+                    </div>
+                    <p className="mt-1 text-sm text-slate-700 whitespace-pre-line">{item.message}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
 
         {loading && !data ? (
           <div className="space-y-4">
@@ -439,41 +479,6 @@ export default function ResidentDashboardPage() {
                   ))}
                 </div>
               )}
-            </section>
-
-            <section className="rounded-[20px] border border-slate-200 bg-white shadow-xs overflow-hidden">
-              <div className="px-5 py-4 border-b border-slate-100 flex items-center gap-2">
-                <MessageSquare className="w-4 h-4 text-[#2563EB]" />
-                <div>
-                  <h3 className="text-sm font-semibold text-slate-900">Society Announcements</h3>
-                  <p className="text-xs text-slate-500 mt-0.5">Important updates from the society office.</p>
-                </div>
-              </div>
-              <div className="p-4">
-                {announcementsLoading ? (
-                  <div className="space-y-3">
-                    <div className="h-16 rounded-xl bg-slate-100 animate-pulse" />
-                    <div className="h-16 rounded-xl bg-slate-100 animate-pulse" />
-                  </div>
-                ) : announcements.length === 0 ? (
-                  <p className="text-sm text-slate-500 py-2">No announcements right now.</p>
-                ) : (
-                  <div className="space-y-3">
-                    {announcements.map((item) => (
-                      <div key={String(item.id)} className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <p className="text-sm font-semibold text-slate-900">{item.title}</p>
-                            <p className="mt-1 text-xs text-slate-600 whitespace-pre-line">{item.message}</p>
-                          </div>
-                          <span className="shrink-0 text-[11px] text-slate-500">{item.publishedDate || ""}</span>
-                        </div>
-                        <p className="mt-2 text-[11px] text-slate-500">By {item.author || "Admin"}{item.scope ? ` · ${item.scope}` : ""}</p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
             </section>
 
             <section className="rounded-[20px] border border-slate-200 bg-white shadow-xs overflow-hidden">

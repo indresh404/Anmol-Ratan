@@ -976,6 +976,7 @@ alter table public.maintenance_charges enable row level security;
 alter table public.maintenance_bills enable row level security;
 alter table public.bill_items enable row level security;
 alter table public.payments enable row level security;
+alter table public.admin_credentials enable row level security;
 alter table public.auth_audit_logs enable row level security;
 
 grant usage on schema public to authenticated, service_role;
@@ -995,6 +996,7 @@ revoke all on public.users, public.resident_details, public.flats,
   public.flat_assignments, public.maintenance_charges, public.maintenance_bills,
   public.bill_items, public.payments, public.auth_audit_logs
   from anon;
+revoke all on public.admin_credentials from public, anon, authenticated;
 
 -- users
 create policy "Users read own profile or admin reads all"
@@ -1068,6 +1070,7 @@ grant select, insert, update, delete on public.maintenance_charges to service_ro
 grant select, insert, update, delete on public.maintenance_bills to service_role;
 grant select, insert, update, delete on public.bill_items to service_role;
 grant select, insert, update, delete on public.payments to service_role;
+grant select, insert, update, delete on public.admin_credentials to service_role;
 grant select, insert, update, delete on public.auth_audit_logs to service_role;
 grant usage, select on all sequences in schema public to service_role;
 

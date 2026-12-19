@@ -184,7 +184,18 @@ export async function POST(request: NextRequest) {
         access_key_hash: accessKeyHash,
         created_by: session.userId,
       });
-      if (credError) throw new Error(credError.message);
+      if (credError) {
+        // Do not leave a half-created Admin account behind when credential
+        // storage fails (for example, a missing service-role table grant).
+        const { error: cleanupError } = await admin.auth.admin.deleteUser(userId);
+        if (cleanupError) {
+          console.error(
+            '[super-admin/users] Failed to clean up admin after credential insert error:',
+            cleanupError.message
+          );
+        }
+        throw new Error(`Could not store admin credentials: ${credError.message}`);
+      }
     }
 
     await recordSuperAdminAction(

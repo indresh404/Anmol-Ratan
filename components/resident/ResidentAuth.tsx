@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowLeft,
@@ -29,6 +29,8 @@ interface WingRoomItem {
   wing: string;
   room_number: string;
   bhk: string;
+  occupied_owner?: boolean;
+  occupied_tenant?: boolean;
 }
 
 interface ResidentAuthProps {
@@ -75,6 +77,8 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
   const [twoWheelerCount, setTwoWheelerCount] = useState("0");
   const [fourWheelerCount, setFourWheelerCount] = useState("0");
   const [wingsRooms, setWingsRooms] = useState<WingRoomItem[]>([]);
+  const initializedRef = useRef(false);
+  const onboardingStartedRef = useRef(false);
 
   useEffect(() => {
     let mounted = true;
@@ -138,27 +142,27 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
           return;
         }
 
-        setEmail(data.user?.email || session.user.email || "");
-        setName(
-          data.user?.name || session.user.user_metadata?.full_name || ""
-        );
-        setPhone(data.user?.phone || "");
-        setTwoWheelerCount(String(data.user?.two_wheeler_count ?? 0));
-        setFourWheelerCount(String(data.user?.four_wheeler_count ?? 0));
+        if (!onboardingStartedRef.current) {
+          setEmail(data.user?.email || session.user.email || "");
+          setName(data.user?.name || session.user.user_metadata?.full_name || "");
+          setPhone(data.user?.phone || "");
+          setTwoWheelerCount(String(data.user?.two_wheeler_count ?? 0));
+          setFourWheelerCount(String(data.user?.four_wheeler_count ?? 0));
 
-        if (currentMapping?.rooms?.wing && currentMapping?.rooms?.room_number) {
-          setWing(currentMapping.rooms.wing as WingOption);
-          setRoomNumber(currentMapping.rooms.room_number);
-          setOccupancyType(
-            (currentMapping.occupancy_type as "Owner" | "Tenant") || null
-          );
-        } else {
-          setWing("");
-          setRoomNumber("");
-          setOccupancyType(null);
+          if (currentMapping?.rooms?.wing && currentMapping?.rooms?.room_number) {
+            setWing(currentMapping.rooms.wing as WingOption);
+            setRoomNumber(currentMapping.rooms.room_number);
+            setOccupancyType(
+              (currentMapping.occupancy_type as "Owner" | "Tenant") || null
+            );
+          } else {
+            setWing("");
+            setRoomNumber("");
+            setOccupancyType(null);
+          }
+          setWizardStep(1);
         }
-
-        setWizardStep(1);
+        onboardingStartedRef.current = true;
         setStep("onboarding");
       } catch {
         if (mounted) {
@@ -255,8 +259,16 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
   );
 
   const availableRoomsForWing = useMemo(
-    () => wingsRooms.filter((r) => r.wing === wing),
-    [wingsRooms, wing]
+    () =>
+      wingsRooms.filter((r) => {
+        if (r.wing !== wing) return false;
+        const selectedIsCurrent = false;
+        if (selectedIsCurrent) return true;
+        if (!occupancyType) return !(r.occupied_owner && r.occupied_tenant);
+        if (occupancyType === "Owner") return !r.occupied_owner;
+        return !r.occupied_tenant;
+      }),
+    [wingsRooms, wing, occupancyType]
   );
 
   const handleGoogleSignIn = async () => {
@@ -305,7 +317,7 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
     setErrorMsg(null);
 
     if (!isPlausiblePhoneInput(authPhone)) {
-      setErrorMsg("Please enter a valid phone number (10 to 15 digits).");
+      setErrorMsg("Please enter a valid 10-digit phone number.");
       return;
     }
     if (!authPassword) {
@@ -341,7 +353,7 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
     setErrorMsg(null);
 
     if (!isPlausiblePhoneInput(authPhone)) {
-      setErrorMsg("Please enter a valid phone number (10 to 15 digits).");
+      setErrorMsg("Please enter a valid 10-digit phone number.");
       return;
     }
     if (authPassword.length < 8) {
@@ -384,7 +396,7 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
       return;
     }
     if (wizardStep === 2 && !isPlausiblePhoneInput(phone)) {
-      setErrorMsg("Please enter a valid phone number (10 to 15 digits).");
+      setErrorMsg("Please enter a valid 10-digit phone number.");
       return;
     }
     if (wizardStep === 3 && !wing) {
@@ -581,10 +593,11 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
                         <input
                           type="tel"
                           required
-                          inputMode="tel"
+                          inputMode="numeric"
                           autoComplete="tel"
+                          maxLength={10}
                           value={authPhone}
-                          onChange={(e) => setAuthPhone(e.target.value)}
+                          onChange={(e) => setAuthPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
                           placeholder="e.g. 9876543210"
                           className={inputClass}
                         />
@@ -643,10 +656,11 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
                         <input
                           type="tel"
                           required
-                          inputMode="tel"
+                          inputMode="numeric"
                           autoComplete="tel"
+                          maxLength={10}
                           value={authPhone}
-                          onChange={(e) => setAuthPhone(e.target.value)}
+                          onChange={(e) => setAuthPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
                           placeholder="e.g. 9876543210"
                           className={inputClass}
                         />

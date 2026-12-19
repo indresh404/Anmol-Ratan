@@ -26,6 +26,8 @@ interface RoomOption {
   wing: string;
   room_number: string;
   bhk: string;
+  occupied_owner?: boolean;
+  occupied_tenant?: boolean;
 }
 
 const inputClass =
@@ -137,8 +139,17 @@ export default function ResidentSettingsPage() {
   }, [rooms]);
 
   const availableRoomsForWing = useMemo(
-    () => rooms.filter((r) => r.wing === editWing),
-    [rooms, editWing]
+    () =>
+      rooms.filter((r) => {
+        if (r.wing !== editWing) return false;
+        const isOwnRoom =
+          resident?.wing === r.wing && resident?.flatNumber === r.room_number;
+        if (isOwnRoom) return true;
+        if (!editOccupancy) return !(r.occupied_owner && r.occupied_tenant);
+        if (editOccupancy === "Owner") return !r.occupied_owner;
+        return !r.occupied_tenant;
+      }),
+    [rooms, editWing, editOccupancy, resident?.wing, resident?.flatNumber]
   );
 
   async function handleSaveProfile(e: React.FormEvent) {
@@ -151,8 +162,8 @@ export default function ResidentSettingsPage() {
       setError("Please enter your full name.");
       return;
     }
-    if (!/^[0-9+\- ]{10,15}$/.test(editPhone.trim())) {
-      setError("Please enter a valid phone number (10 to 15 digits).");
+    if (!/^[0-9]{10}$/.test(editPhone.trim())) {
+      setError("Please enter a valid 10-digit phone number.");
       return;
     }
     if (!editWing) {
@@ -330,9 +341,9 @@ export default function ResidentSettingsPage() {
           <div className="rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 text-sm text-amber-800 flex items-start gap-2">
             <Clock3 className="w-4 h-4 shrink-0 mt-0.5" />
             <span>
-              Your profile is waiting for admin approval. You can only edit
-              your profile for now. Saving changes will send it for approval
-              again.
+              {isApproved
+                ? "Your account is approved. Flat and occupancy are locked; you can update contact details and vehicle counts."
+                : "Your profile is waiting for admin approval. You can edit your details while pending approval."}
             </span>
           </div>
         )}
@@ -398,10 +409,14 @@ export default function ResidentSettingsPage() {
                   id="settings-phone"
                   type="tel"
                   required
-                  inputMode="tel"
+                  inputMode="numeric"
+                  maxLength={10}
                   value={editPhone}
-                  onChange={(e) => setEditPhone(e.target.value)}
-                  placeholder="Enter mobile number"
+                  onChange={(e) => {
+                    const next = e.target.value.replace(/\D/g, "").slice(0, 10);
+                    setEditPhone(next);
+                  }}
+                  placeholder="Enter 10-digit mobile number"
                   className={`${inputClass} pl-10 tabular-nums`}
                 />
               </div>
@@ -492,13 +507,15 @@ export default function ResidentSettingsPage() {
                   <button
                     key={type}
                     type="button"
+                    disabled={isApproved}
                     onClick={() => {
+                      if (isApproved) return;
                       setError("");
                       setSuccess("");
                       setEditOccupancy(type);
                     }}
                     aria-pressed={active}
-                    className={`min-h-[44px] inline-flex items-center justify-center gap-2 text-sm font-semibold rounded-xl border transition-all duration-150 active:scale-[0.98] cursor-pointer ${
+                    className={`min-h-[44px] inline-flex items-center justify-center gap-2 text-sm font-semibold rounded-xl border transition-all duration-150 active:scale-[0.98] cursor-pointer disabled:cursor-not-allowed disabled:opacity-70 ${
                       active
                         ? "bg-[#DBEAFE] text-[#1D4ED8] border-[#2563EB]"
                         : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"

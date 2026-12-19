@@ -63,6 +63,7 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [resident, setResident] = useState<ResidentProfile | null>(null);
+  const [residentReady, setResidentReady] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
@@ -70,7 +71,6 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
   const [complainOpen, setComplainOpen] = useState(false);
   const [isClosingModal, setIsClosingModal] = useState(false);
   const [complainTitle, setComplainTitle] = useState("");
-  const [complainCategory, setComplainCategory] = useState("Plumbing");
   const [complainDetails, setComplainDetails] = useState("");
   const [complainSubmitted, setComplainSubmitted] = useState(false);
 
@@ -85,6 +85,10 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
+    const local = getResidentSession();
+    if (local) {
+      setResident((current) => current ?? local);
+    }
 
     async function loadResident() {
       try {
@@ -157,6 +161,8 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
           clearResidentSession();
           router.replace("/resident");
         }
+      } finally {
+        if (active) setResidentReady(true);
       }
     }
 
@@ -277,27 +283,29 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
 
   const handleComplainSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanSubject = complainTitle.trim();
+    const cleanDescription = complainDetails.trim();
+    if (cleanSubject.length < 3 || cleanDescription.length < 5) return;
     try {
       const supabase = getSupabaseBrowserClient();
       const {
         data: { session },
       } = await supabase.auth.getSession();
       const token = session?.access_token;
-      if (token) {
-        const res = await fetch("/api/resident/discrepancy-requests", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            category: complainCategory,
-            related_ref: complainTitle.trim() || undefined,
-            description: complainDetails.trim(),
-          }),
-        });
-        if (!res.ok) return;
-      }
+      if (!token) return;
+      const res = await fetch("/api/resident/complaints", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          action: "create",
+          subject: cleanSubject,
+          description: cleanDescription,
+        }),
+      });
+      if (!res.ok) return;
     } catch {
       return;
     }
@@ -308,6 +316,7 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
       setComplainTitle("");
       setComplainDetails("");
       setComplainOpen(false);
+      if (pathname === "/resident/dashboard") router.refresh();
     }, 1200);
   };
 
@@ -507,10 +516,25 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
           key={pathname}
           className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8 pb-[calc(100px+env(safe-area-inset-bottom))] md:pb-10 animate-page-enter"
         >
-          {!resident || (!isApproved && pathname !== "/resident/settings") ? (
+          {!resident && !residentReady ? (
+            <div className="space-y-4 animate-pulse">
+              <div className="h-24 rounded-[20px] border border-slate-200 bg-white" />
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="h-28 rounded-[20px] border border-slate-200 bg-white" />
+                <div className="h-28 rounded-[20px] border border-slate-200 bg-white" />
+                <div className="h-28 rounded-[20px] border border-slate-200 bg-white" />
+              </div>
+              <div className="h-56 rounded-[20px] border border-slate-200 bg-white" />
+            </div>
+          ) : !resident ? (
             <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-[var(--text-secondary)]">
               <Loader2 className="h-6 w-6 animate-spin text-[var(--accent-primary)]" />
-              <p className="text-sm font-medium">Loading your resident profile…</p>
+              <p className="text-sm font-medium">Loading your resident profile...</p>
+            </div>
+          ) : !isApproved && pathname !== "/resident/settings" ? (
+            <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-[var(--text-secondary)]">
+              <Loader2 className="h-6 w-6 animate-spin text-[var(--accent-primary)]" />
+              <p className="text-sm font-medium">Redirecting to your profile...</p>
             </div>
           ) : (
             children
@@ -608,27 +632,6 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
               <form onSubmit={handleComplainSubmit} className="space-y-4">
                 <div>
                   <label
-                    htmlFor="complain-category"
-                    className="block text-xs font-medium text-[var(--text-primary)] mb-1.5"
-                  >
-                    Category
-                  </label>
-                  <select
-                    id="complain-category"
-                    value={complainCategory}
-                    onChange={(e) => setComplainCategory(e.target.value)}
-                    className="w-full min-h-[44px] px-3.5 py-2.5 text-base sm:text-sm rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)]/40 text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)] transition-colors"
-                  >
-                    <option value="Plumbing">Plumbing</option>
-                    <option value="Electrical">Electrical</option>
-                    <option value="Cleaning">Cleaning &amp; Housekeeping</option>
-                    <option value="Security">Security</option>
-                    <option value="Other">Other</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label
                     htmlFor="complain-subject"
                     className="block text-xs font-medium text-[var(--text-primary)] mb-1.5"
                   >
@@ -638,6 +641,8 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
                     id="complain-subject"
                     type="text"
                     required
+                    minLength={3}
+                    maxLength={140}
                     value={complainTitle}
                     onChange={(e) => setComplainTitle(e.target.value)}
                     placeholder="Brief title of the issue"
@@ -650,15 +655,17 @@ export default function ResidentShell({ children }: { children: ReactNode }) {
                     htmlFor="complain-details"
                     className="block text-xs font-medium text-[var(--text-primary)] mb-1.5"
                   >
-                    Details
+                    Description
                   </label>
                   <textarea
                     id="complain-details"
                     required
-                    rows={3}
+                    minLength={5}
+                    maxLength={2000}
+                    rows={4}
                     value={complainDetails}
                     onChange={(e) => setComplainDetails(e.target.value)}
-                    placeholder="Describe the issue..."
+                    placeholder="Describe the issue clearly..."
                     className="w-full px-3.5 py-2.5 text-base sm:text-sm rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)]/40 text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/60 focus:outline-none focus:border-[var(--accent-primary)] transition-colors resize-none"
                   />
                 </div>

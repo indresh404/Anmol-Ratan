@@ -39,6 +39,15 @@ interface ComplaintItem {
   upvoted_by_me: boolean;
 }
 
+interface AnnouncementItem {
+  id: string | number;
+  title: string;
+  message: string;
+  publishedDate: string;
+  scope: string;
+  author: string;
+}
+
 function StatusPill({ status }: { status: string }) {
   const style =
     status === "Paid"
@@ -58,6 +67,9 @@ function StatusPill({ status }: { status: string }) {
 export default function ResidentDashboardPage() {
   const { data, loading, refreshing, error, reload, refresh } = useResidentPortal();
 
+  const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
+  const [announcementsLoading, setAnnouncementsLoading] = useState(true);
+
   const [complaints, setComplaints] = useState<ComplaintItem[]>([]);
   const [complaintsLoading, setComplaintsLoading] = useState(true);
   const [complaintsError, setComplaintsError] = useState("");
@@ -66,6 +78,29 @@ export default function ResidentDashboardPage() {
   const [description, setDescription] = useState("");
   const [postingComplaint, setPostingComplaint] = useState(false);
   const [upvotingId, setUpvotingId] = useState<string | null>(null);
+
+  const loadAnnouncements = useCallback(async () => {
+    setAnnouncementsLoading(true);
+    try {
+      const supabase = getSupabaseBrowserClient();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (!session) return;
+      const res = await fetch("/api/resident/announcements", {
+        headers: { Authorization: `Bearer ${session.access_token}` },
+        cache: "no-store",
+      });
+      const json = await res.json();
+      if (res.ok && Array.isArray(json.announcements)) {
+        setAnnouncements(json.announcements as AnnouncementItem[]);
+      }
+    } catch {
+      // Keep dashboard usable even if announcements fail.
+    } finally {
+      setAnnouncementsLoading(false);
+    }
+  }, []);
 
   const loadComplaints = useCallback(async () => {
     setComplaintsLoading(true);
@@ -91,8 +126,9 @@ export default function ResidentDashboardPage() {
   }, []);
 
   useEffect(() => {
+    void loadAnnouncements();
     void loadComplaints();
-  }, [loadComplaints]);
+  }, [loadAnnouncements, loadComplaints]);
 
   async function handlePostComplaint(e: React.FormEvent) {
     e.preventDefault();
@@ -406,6 +442,41 @@ export default function ResidentDashboardPage() {
             </section>
 
             <section className="rounded-[20px] border border-slate-200 bg-white shadow-xs overflow-hidden">
+              <div className="px-5 py-4 border-b border-slate-100 flex items-center gap-2">
+                <MessageSquare className="w-4 h-4 text-[#2563EB]" />
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-900">Society Announcements</h3>
+                  <p className="text-xs text-slate-500 mt-0.5">Important updates from the society office.</p>
+                </div>
+              </div>
+              <div className="p-4">
+                {announcementsLoading ? (
+                  <div className="space-y-3">
+                    <div className="h-16 rounded-xl bg-slate-100 animate-pulse" />
+                    <div className="h-16 rounded-xl bg-slate-100 animate-pulse" />
+                  </div>
+                ) : announcements.length === 0 ? (
+                  <p className="text-sm text-slate-500 py-2">No announcements right now.</p>
+                ) : (
+                  <div className="space-y-3">
+                    {announcements.map((item) => (
+                      <div key={String(item.id)} className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-slate-900">{item.title}</p>
+                            <p className="mt-1 text-xs text-slate-600 whitespace-pre-line">{item.message}</p>
+                          </div>
+                          <span className="shrink-0 text-[11px] text-slate-500">{item.publishedDate || ""}</span>
+                        </div>
+                        <p className="mt-2 text-[11px] text-slate-500">By {item.author || "Admin"}{item.scope ? ` · ${item.scope}` : ""}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </section>
+
+            <section className="rounded-[20px] border border-slate-200 bg-white shadow-xs overflow-hidden">
               <div className="px-5 py-4 border-b border-slate-100">
                 <div className="flex items-center gap-2">
                   <MessageSquare className="w-4 h-4 text-[#2563EB]" />
@@ -517,18 +588,22 @@ export default function ResidentDashboardPage() {
                             onClick={() => void handleToggleUpvote(complaint.complaint_id)}
                             disabled={upvotingId !== null}
                             aria-pressed={complaint.upvoted_by_me}
-                            className={`inline-flex items-center justify-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-xl border text-xs font-semibold shrink-0 transition-colors disabled:opacity-60 ${
+                            aria-label={complaint.upvoted_by_me ? "Remove upvote" : "Upvote complaint"}
+                            className={`inline-flex items-center gap-2 min-h-[40px] px-3 py-2 rounded-xl border text-sm font-semibold shrink-0 transition-colors disabled:opacity-60 ${
                               complaint.upvoted_by_me
-                                ? "bg-[#2563EB] border-[#2563EB] text-white"
+                                ? "bg-orange-50 border-orange-300 text-orange-700"
                                 : "bg-white border-slate-300 text-slate-700 hover:bg-slate-50"
                             }`}
                           >
                             {upvotingId === complaint.complaint_id ? (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              <Loader2 className="w-4 h-4 animate-spin" />
                             ) : (
-                              <ThumbsUp className="w-3.5 h-3.5" />
+                              <span className="inline-flex items-center gap-1.5">
+                                <ThumbsUp className={`w-4 h-4 ${complaint.upvoted_by_me ? "fill-current" : ""}`} />
+                                <span className="text-[11px] uppercase tracking-wide">Upvote</span>
+                              </span>
                             )}
-                            {complaint.upvote_count}
+                            <span className="min-w-[1.25rem] text-center tabular-nums">{complaint.upvote_count}</span>
                           </button>
                         </div>
                       </article>

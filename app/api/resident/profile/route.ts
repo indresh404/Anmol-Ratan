@@ -79,8 +79,42 @@ export async function GET(req: NextRequest) {
       listWingsRooms(token),
     ]);
 
+    const admin = getSupabaseAdminClient();
+    const [{ data: assignmentRows, error: assignmentErr }, { data: detailRows, error: detailErr }] =
+      await Promise.all([
+        admin
+          .from('flat_assignments')
+          .select('flat_id, resident_id, approval_status, ended_at')
+          .eq('approval_status', 'Approved')
+          .is('ended_at', null),
+        admin.from('resident_details').select('resident_id, occupancy_type'),
+      ]);
+    if (assignmentErr) throw new Error(assignmentErr.message);
+    if (detailErr) throw new Error(detailErr.message);
+
+    const occupancyByResident = new Map(
+      (detailRows ?? []).map((row: any) => [String(row.resident_id), String(row.occupancy_type || 'Owner')])
+    );
+    const occupancyByFlat = new Map<string, { owner: boolean; tenant: boolean }>();
+    for (const row of (assignmentRows ?? []) as any[]) {
+      const flatId = String(row.flat_id);
+      const occ = occupancyByResident.get(String(row.resident_id)) === 'Tenant' ? 'tenant' : 'owner';
+      const current = occupancyByFlat.get(flatId) ?? { owner: false, tenant: false };
+      current[occ] = true;
+      occupancyByFlat.set(flatId, current);
+    }
+
+    const enrichedWingsRooms = wingsRooms.map((room: any) => {
+      const occ = occupancyByFlat.get(String(room.id)) ?? { owner: false, tenant: false };
+      return {
+        ...room,
+        occupied_owner: occ.owner,
+        occupied_tenant: occ.tenant,
+      };
+    });
+
     return NextResponse.json(
-      { user: dbUser, roomMapping, pendingRoomMapping, wingsRooms },
+      { user: dbUser, roomMapping, pendingRoomMapping, wingsRooms: enrichedWingsRooms },
       { headers: { 'Cache-Control': 'no-store' } }
     );
   } catch (err) {

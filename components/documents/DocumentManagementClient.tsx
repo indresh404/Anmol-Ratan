@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { PageHeader } from '@/components/super-admin/PageHeader';
 import { ConfirmationDialog } from '@/components/super-admin/ConfirmationDialog';
+import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import {
   DOCUMENT_CATEGORIES,
   SOCIETY_DOCUMENT_MAX_BYTES,
@@ -39,6 +40,7 @@ interface DocumentRecord {
 
 interface DocumentManagementClientProps {
   canManage: boolean;
+  residentAccess?: boolean;
 }
 
 const CATEGORY_STYLES: Record<string, string> = {
@@ -62,7 +64,20 @@ function formatDateTime(value: string): string {
   });
 }
 
-export function DocumentManagementClient({ canManage }: DocumentManagementClientProps) {
+async function getResidentHeaders(residentAccess: boolean): Promise<HeadersInit> {
+  if (!residentAccess) return {};
+  const supabase = getSupabaseBrowserClient();
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  if (!session) throw new Error('Your session has expired. Please sign in again.');
+  return { Authorization: `Bearer ${session.access_token}` };
+}
+
+export function DocumentManagementClient({
+  canManage,
+  residentAccess = false,
+}: DocumentManagementClientProps) {
   const [documents, setDocuments] = useState<DocumentRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -91,7 +106,10 @@ export function DocumentManagementClient({ canManage }: DocumentManagementClient
     setLoading(true);
     setError('');
     try {
-      const res = await fetch('/api/documents', { cache: 'no-store' });
+      const res = await fetch('/api/documents', {
+        cache: 'no-store',
+        headers: await getResidentHeaders(residentAccess),
+      });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json?.error || 'Failed to load documents.');
       setDocuments((json.documents ?? []) as DocumentRecord[]);
@@ -100,7 +118,7 @@ export function DocumentManagementClient({ canManage }: DocumentManagementClient
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [residentAccess]);
 
   useEffect(() => {
     void load();
@@ -240,6 +258,7 @@ export function DocumentManagementClient({ canManage }: DocumentManagementClient
     try {
       const res = await fetch(`/api/documents/${doc.document_id}/url?mode=preview`, {
         cache: 'no-store',
+        headers: await getResidentHeaders(residentAccess),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json?.error || 'Could not open the PDF preview.');
@@ -256,6 +275,7 @@ export function DocumentManagementClient({ canManage }: DocumentManagementClient
     try {
       const res = await fetch(`/api/documents/${doc.document_id}/url?mode=download`, {
         cache: 'no-store',
+        headers: await getResidentHeaders(residentAccess),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json?.error || 'Could not download the document.');
@@ -397,9 +417,9 @@ export function DocumentManagementClient({ canManage }: DocumentManagementClient
             </h3>
             <p className="mx-auto mt-1 max-w-md text-xs text-slate-500">
               {documents.length === 0 && canManage
-                ? 'Upload legal, financial, meeting, notice or rules PDFs so administrators can access them.'
+                ? 'Upload a society PDF to make it available for residents to preview and download.'
                 : documents.length === 0
-                  ? 'Documents uploaded by the Super Admin will appear here.'
+                  ? 'Documents shared by your society administrator will appear here.'
                   : 'Try a different search term or category.'}
             </p>
           </div>

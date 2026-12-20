@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAdminSession } from '@/lib/admin/auth';
+import { authorizeDocumentAccess } from '@/lib/storage/access';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import { SOCIETY_DOCUMENTS_BUCKET } from '@/lib/storage/constants';
 
@@ -8,9 +8,9 @@ export async function GET(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const access = await authorizeDocumentAccess(request);
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status });
     }
 
     const { id } = await context.params;

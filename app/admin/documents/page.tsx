@@ -9,5 +9,5 @@ export default async function AdminDocumentsPage() {
   if (!session) {
     redirect('/admin/login');
   }
-  return <DocumentManagementClient canManage={false} />;
+  return <DocumentManagementClient canManage />;
 }

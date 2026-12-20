@@ -18,6 +18,7 @@ import {
   Wallet,
 } from "lucide-react";
 import ResidentShell from "@/components/resident/ResidentShell";
+import { DocumentManagementClient } from "@/components/documents/DocumentManagementClient";
 import {
   formatCurrency,
   formatDate,
@@ -293,6 +294,8 @@ export default function ResidentDashboardPage() {
             )}
           </div>
         </section>
+
+        <DocumentManagementClient canManage={false} residentAccess />
 
         {loading && !data ? (
           <div className="space-y-4">

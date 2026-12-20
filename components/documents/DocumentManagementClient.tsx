@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertCircle,
   CheckCircle2,
@@ -123,6 +124,25 @@ export function DocumentManagementClient({
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (!previewDoc) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setPreviewDoc(null);
+        setPreviewUrl('');
+        setPreviewError('');
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [previewDoc]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -643,11 +663,13 @@ export function DocumentManagementClient({
         </div>
       )}
 
-      {previewDoc && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
-          <div className="flex h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
-            <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
-              <div className="min-w-0">
+      {previewDoc &&
+        typeof document !== 'undefined' &&
+        createPortal(
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-0 sm:p-4">
+          <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-white shadow-xl sm:h-[90dvh] sm:max-w-5xl sm:rounded-2xl sm:border sm:border-slate-200">
+            <div className="flex flex-col gap-3 border-b border-slate-100 px-3 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+              <div className="min-w-0 flex-1">
                 <h2 className="truncate text-base font-semibold text-slate-900">
                   {previewDoc.document_name}
                 </h2>
@@ -655,7 +677,7 @@ export function DocumentManagementClient({
                   {previewDoc.category} · {previewDoc.original_filename}
                 </p>
               </div>
-              <div className="flex shrink-0 items-center gap-1.5">
+              <div className="flex w-full shrink-0 items-center justify-end gap-1.5 sm:w-auto">
                 <button
                   type="button"
                   onClick={() => void openPreview(previewDoc)}
@@ -686,7 +708,7 @@ export function DocumentManagementClient({
                 </button>
               </div>
             </div>
-            <div className="relative flex-1 bg-slate-100">
+            <div className="relative min-h-0 flex-1 bg-slate-100">
               {previewLoading ? (
                 <div className="flex h-full items-center justify-center gap-2 text-sm text-slate-500">
                   <Loader2 className="h-4 w-4 animate-spin" /> Generating secure preview link...
@@ -707,7 +729,8 @@ export function DocumentManagementClient({
               ) : null}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       <ConfirmationDialog

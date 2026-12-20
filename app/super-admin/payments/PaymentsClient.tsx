@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { PageHeader } from '@/components/super-admin/PageHeader';
 import { StatusBadge } from '@/components/super-admin/StatusBadge';
-import { formatINR } from '@/lib/super-admin/money';
+import { formatINR, rupeesToPaise } from '@/lib/super-admin/money';
 
 interface Payment {
   payment_id: number;
@@ -43,6 +43,10 @@ interface Payment {
   verified_at: string | null;
   rejection_reason: string | null;
   submitted_at: string;
+}
+
+function formatRupees(amount: number): string {
+  return formatINR(rupeesToPaise(amount));
 }
 
 function formatDateTime(value: string | null): string {
@@ -258,7 +262,7 @@ export function PaymentsClient() {
           <div>
             <p className="text-xs text-slate-500">Pending Verification</p>
             <p className="text-lg font-semibold text-slate-900">{counts.Pending}</p>
-            <p className="text-[11px] text-slate-400">{formatINR(pendingTotal)} submitted</p>
+            <p className="text-[11px] text-slate-400">{formatRupees(pendingTotal)} submitted</p>
           </div>
         </div>
         <div className="bg-white rounded-xl border border-slate-200 p-4 flex items-center gap-3">
@@ -267,7 +271,7 @@ export function PaymentsClient() {
           </div>
           <div>
             <p className="text-xs text-slate-500">Approved Payments</p>
-            <p className="text-lg font-semibold text-slate-900">{formatINR(approvedTotal)}</p>
+            <p className="text-lg font-semibold text-slate-900">{formatRupees(approvedTotal)}</p>
             <p className="text-[11px] text-slate-400">{counts.Approved} approved submissions</p>
           </div>
         </div>
@@ -344,11 +348,11 @@ export function PaymentsClient() {
                       <p className="font-medium text-slate-900">{p.resident_name}</p>
                       <p className="text-xs text-slate-500">{p.resident_email}</p>
                       <p className="text-xs text-slate-400 mt-0.5">
-                        {p.flat_label} · {p.bill_period} bill · {formatINR(p.bill_total)}
+                        {p.flat_label} · {p.bill_period} bill · {formatRupees(p.bill_total)}
                       </p>
                     </td>
                     <td className="px-4 py-3.5">
-                      <p className="font-semibold text-slate-900">{formatINR(p.amount)}</p>
+                      <p className="font-semibold text-slate-900">{formatRupees(p.amount)}</p>
                       {p.amount < p.bill_total && (
                         <p className="text-[11px] text-amber-600 mt-0.5">Partial payment</p>
                       )}
@@ -427,7 +431,7 @@ export function PaymentsClient() {
               <div>
                 <h2 className="text-base font-semibold text-slate-900">Approve payment?</h2>
                 <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                  Confirm {formatINR(approving.amount)} from{' '}
+                  Confirm {formatRupees(approving.amount)} from{' '}
                   <span className="font-medium text-slate-700">{approving.resident_name}</span> for the{' '}
                   {approving.bill_period} bill of {approving.flat_label}. The bill is marked Paid only when approved
                   payments fully cover its total.
@@ -498,7 +502,7 @@ export function PaymentsClient() {
               <div>
                 <h2 className="text-base font-semibold text-slate-900">Reject Payment</h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  {rejecting.resident_name} · {formatINR(rejecting.amount)} · {rejecting.bill_period}
+                  {rejecting.resident_name} · {formatRupees(rejecting.amount)} · {rejecting.bill_period}
                 </p>
               </div>
               <button type="button" onClick={() => setRejecting(null)} className="text-slate-400 hover:text-slate-700">
@@ -572,7 +576,7 @@ export function PaymentsClient() {
               <div>
                 <h2 className="text-base font-semibold text-slate-900">Payment Screenshot</h2>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  {proofViewer.resident_name} · {proofViewer.flat_label} · {formatINR(proofViewer.amount)}
+                  {proofViewer.resident_name} · {proofViewer.flat_label} · {formatRupees(proofViewer.amount)}
                 </p>
               </div>
               <button

@@ -22,6 +22,7 @@ export async function GET() {
       { data: itemsRows, error: itemsErr },
       { data: flatsRows, error: flatsErr },
       { data: assignRows, error: assignErr },
+      { data: detailsRows, error: detailsErr },
       { data: usersRows, error: usersErr },
       { data: paymentsRows, error: payErr },
       { data: chargesRows, error: chargesErr },
@@ -68,6 +69,7 @@ export async function GET() {
       supabase
         .from('flat_assignments')
         .select('assignment_id, resident_id, flat_id, approval_status, ended_at'),
+      supabase.from('resident_details').select('resident_id, registration_status'),
       supabase.from('users').select('user_id, name'),
       fetchAllPaginated<{ payment_id: number; bill_id: number; amount: number; status: string }>(
         (from, to) =>
@@ -84,7 +86,7 @@ export async function GET() {
     ]);
 
     const firstErr =
-      billsErr || itemsErr || flatsErr || assignErr || usersErr || payErr || chargesErr;
+      billsErr || itemsErr || flatsErr || assignErr || detailsErr || usersErr || payErr || chargesErr;
     if (firstErr) {
       return NextResponse.json({ error: firstErr.message }, { status: 500 });
     }
@@ -101,13 +103,27 @@ export async function GET() {
 
     const residentByAssignment = new Map<number, string>();
     const residentByFlat = new Map<number, string>();
+    const approvedResidents = new Set(
+      (detailsRows || [])
+        .filter((detail) => String(detail.registration_status || '').toLowerCase() === 'approved')
+        .map((detail) => detail.resident_id)
+    );
+    const approvedFlatIds = new Set<number>();
     for (const a of assignRows || []) {
       const name = userById.get(a.resident_id) || 'Resident';
       residentByAssignment.set(a.assignment_id, name);
-      if (!a.ended_at && String(a.approval_status || '').toLowerCase() === 'approved') {
+      if (
+        !a.ended_at &&
+        String(a.approval_status || '').toLowerCase() === 'approved' &&
+        approvedResidents.has(a.resident_id)
+      ) {
         residentByFlat.set(a.flat_id, name);
+        approvedFlatIds.add(a.flat_id);
       }
     }
+    const approvedFlats = (flatsRows || [])
+      .filter((flat) => approvedFlatIds.has(flat.flat_id))
+      .map(({ flat_id, wing, room_no }) => ({ flat_id, wing, room_no }));
 
     const itemsByBill = new Map<number, typeof itemsRows>();
     for (const it of itemsRows || []) {
@@ -169,7 +185,7 @@ export async function GET() {
     });
 
     return NextResponse.json(
-      { bills, charges: chargesRows || [] },
+      { bills, charges: chargesRows || [], approvedFlats },
       { headers: { 'Cache-Control': 'no-store' } }
     );
   } catch (err) {
@@ -215,7 +231,7 @@ export async function POST(request: NextRequest) {
     const supabase = getSupabaseAdminClient();
 
     let flatQuery = supabase.from('flats').select('flat_id, wing, room_no, bhk');
-    if (wing === 'A' || wing === 'B' || wing === 'C') {
+    if (wing !== 'ALL') {
       flatQuery = flatQuery.eq('wing', wing);
     }
 
@@ -227,7 +243,9 @@ export async function POST(request: NextRequest) {
         .is('ended_at', null),
       supabase
         .from('resident_details')
-        .select('resident_id, occupancy_type, two_wheeler_count, four_wheeler_count'),
+        .select(
+          'resident_id, occupancy_type, two_wheeler_count, four_wheeler_count, registration_status'
+        ),
       supabase
         .from('maintenance_charges')
         .select(
@@ -253,6 +271,8 @@ export async function POST(request: NextRequest) {
     const assignByFlat = new Map<number, NonNullable<typeof assignmentsRes.data>[number]>();
     for (const assignment of assignmentsRes.data ?? []) {
       if (String(assignment.approval_status || '').toLowerCase() !== 'approved') continue;
+      const details = detailsByResident.get(assignment.resident_id);
+      if (String(details?.registration_status || '').toLowerCase() !== 'approved') continue;
       const current = assignByFlat.get(assignment.flat_id);
       const currentOccupancy = current
         ? detailsByResident.get(current.resident_id)?.occupancy_type

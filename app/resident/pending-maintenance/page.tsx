@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   AlertCircle,
   ArrowUpRight,
@@ -65,6 +66,12 @@ const MONTHS_META = [
   { short: "Nov", full: "November" },
   { short: "Dec", full: "December" },
 ];
+const MIN_FILTER_YEAR = 2027;
+const MAX_FILTER_YEAR = 2035;
+const YEAR_FILTER_OPTIONS = Array.from(
+  { length: MAX_FILTER_YEAR - MIN_FILTER_YEAR + 1 },
+  (_, index) => MIN_FILTER_YEAR + index
+);
 
 function buildYearRecords(year: number, bills: PortalBill[], today: string): MonthRecord[] {
   return MONTHS_META.map((meta, monthIndex) => {
@@ -237,21 +244,14 @@ export default function PendingMaintenancePage() {
   const today = data?.today ?? "";
   const currentYear = today ? Number(today.slice(0, 4)) : null;
 
-  const availableYears = useMemo(() => {
-    const set = new Set<number>();
-    for (const bill of bills) set.add(bill.billing_year);
-    if (currentYear) set.add(currentYear);
-    if (selectedYear) set.add(selectedYear);
-    return Array.from(set).sort((a, b) => b - a);
-  }, [bills, currentYear, selectedYear]);
-
-  const activeYear = selectedYear ?? currentYear ?? availableYears[0] ?? null;
+  const activeYear =
+    selectedYear ??
+    (currentYear !== null
+      ? Math.min(MAX_FILTER_YEAR, Math.max(MIN_FILTER_YEAR, currentYear))
+      : MIN_FILTER_YEAR);
 
   const yearRecords = useMemo(
-    () =>
-      activeYear === null
-        ? []
-        : buildYearRecords(activeYear, bills, today),
+    () => buildYearRecords(activeYear, bills, today),
     [activeYear, bills, today]
   );
 
@@ -403,6 +403,21 @@ export default function PendingMaintenancePage() {
   const profile = data?.profile ?? null;
   const flat = data?.assignment?.flat ?? null;
 
+  useEffect(() => {
+    if (!receiptPayment || !receiptBill) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setReceiptPayment(null);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [receiptPayment, receiptBill]);
+
   return (
     <ResidentShell>
       <style>{`
@@ -457,7 +472,7 @@ export default function PendingMaintenancePage() {
             <div className="h-36 rounded-2xl border border-slate-200 bg-white animate-pulse" />
             <div className="h-72 rounded-2xl border border-slate-200 bg-white animate-pulse" />
           </div>
-        ) : data && activeYear !== null ? (
+        ) : data ? (
           <>
             {/* Header, Year Dropdown & Filters */}
             <section className="bg-[var(--bg-surface)] rounded-2xl border border-[var(--border-subtle)] p-4 sm:p-5 shadow-2xs space-y-4">
@@ -527,7 +542,7 @@ export default function PendingMaintenancePage() {
                         <div className="px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
                           Select Year
                         </div>
-                        {availableYears.map((yr) => {
+                        {YEAR_FILTER_OPTIONS.map((yr) => {
                           const isCurrent = activeYear === yr;
                           const yrRecords = buildYearRecords(yr, bills, today);
                           const yrDueCount = yrRecords.filter(
@@ -1123,9 +1138,12 @@ export default function PendingMaintenancePage() {
           </div>
         )}
 
-        {receiptPayment && receiptBill && (
-          <div className="receipt-modal fixed inset-0 z-[60] flex items-start sm:items-center justify-center p-4 bg-slate-900/55 overflow-y-auto">
-            <div className="print-area receipt-doc w-full max-w-[720px] bg-white text-black border border-slate-400 shadow-xl font-[Arial,Helvetica,sans-serif]">
+        {receiptPayment &&
+          receiptBill &&
+          typeof document !== "undefined" &&
+          createPortal(
+          <div className="receipt-modal fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto overscroll-contain p-4 bg-slate-900/55">
+            <div className="print-area receipt-doc my-auto w-full max-w-[720px] bg-white text-black border border-slate-400 shadow-xl font-[Arial,Helvetica,sans-serif]">
               <div className="no-print flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
                 <p className="text-sm font-semibold text-slate-900">Payment Receipt</p>
                 <div className="flex items-center gap-2">
@@ -1264,7 +1282,8 @@ export default function PendingMaintenancePage() {
                 </p>
               </div>
             </div>
-          </div>
+          </div>,
+          document.body
         )}
       </div>
     </ResidentShell>

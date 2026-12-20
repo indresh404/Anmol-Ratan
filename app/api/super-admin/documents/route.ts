@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireSuperAdminSession } from '@/lib/super-admin/auth';
 import { recordSuperAdminAction } from '@/lib/super-admin/database';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
+import { getDocumentManagerSession } from '@/lib/storage/access';
 import {
   DOCUMENT_CATEGORIES,
   SOCIETY_DOCUMENT_MIME_TYPE,
@@ -10,11 +10,9 @@ import {
 import { removeSocietyDocument, uploadSocietyDocument } from '@/lib/storage/documents';
 
 export async function POST(request: NextRequest) {
-  let session;
-  try {
-    session = await requireSuperAdminSession();
-  } catch {
-    return NextResponse.json({ error: 'Unauthorized. Super Admin access is required.' }, { status: 401 });
+  const session = await getDocumentManagerSession();
+  if (!session) {
+    return NextResponse.json({ error: 'Unauthorized. Admin access is required.' }, { status: 401 });
   }
 
   let uploadedPath = '';

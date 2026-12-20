@@ -1,12 +1,12 @@
-import { NextResponse } from 'next/server';
-import { getAdminSession } from '@/lib/admin/auth';
+import { NextRequest, NextResponse } from 'next/server';
+import { authorizeDocumentAccess } from '@/lib/storage/access';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
-    const session = await getAdminSession();
-    if (!session) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const access = await authorizeDocumentAccess(request);
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status });
     }
 
     const admin = getSupabaseAdminClient();

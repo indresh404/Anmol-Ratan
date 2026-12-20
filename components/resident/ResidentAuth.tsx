@@ -76,9 +76,11 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
   );
   const [twoWheelerCount, setTwoWheelerCount] = useState("0");
   const [fourWheelerCount, setFourWheelerCount] = useState("0");
+  const [registrationSubmitted, setRegistrationSubmitted] = useState(false);
   const [wingsRooms, setWingsRooms] = useState<WingRoomItem[]>([]);
   const initializedRef = useRef(false);
   const onboardingStartedRef = useRef(false);
+  const registrationSubmittedRef = useRef(false);
   const onAuthSuccessRef = useRef(onAuthSuccess);
   onAuthSuccessRef.current = onAuthSuccess;
 
@@ -198,7 +200,7 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
   }, [sessionRefreshKey]);
 
   useEffect(() => {
-    if (!accessToken || step !== "onboarding") return;
+    if (!accessToken || step !== "onboarding" || !registrationSubmitted) return;
     let active = true;
     let inFlight = false;
 
@@ -211,7 +213,7 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
       })
         .then(async (res) => ({ ok: res.ok, data: await res.json() }))
         .then(({ ok, data }) => {
-          if (!active || !ok) return;
+          if (!active || !ok || !registrationSubmittedRef.current) return;
           if (data?.status === "Approved") {
             clearInterval(interval);
             onAuthSuccess({
@@ -248,6 +250,7 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
   }, [
     accessToken,
     step,
+    registrationSubmitted,
     name,
     phone,
     wing,
@@ -305,6 +308,8 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
   const handleSignOut = async () => {
     const supabase = getSupabaseBrowserClient();
     await supabase.auth.signOut();
+    registrationSubmittedRef.current = false;
+    setRegistrationSubmitted(false);
     setAccessToken(null);
     setStep("auth");
   };
@@ -488,6 +493,8 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
         return;
       }
 
+      registrationSubmittedRef.current = true;
+      setRegistrationSubmitted(true);
       onAuthSuccess({
         name: data.user.name,
         phone: data.user.phone,
@@ -799,8 +806,6 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
                   e.preventDefault();
                   if (wizardStep < ONBOARDING_STEPS.length) {
                     handleNextStep();
-                  } else {
-                    void handleOnboardingSubmit();
                   }
                 }}
                 className="space-y-5"
@@ -1150,7 +1155,10 @@ export default function ResidentAuth({ onAuthSuccess }: ResidentAuthProps) {
                     </button>
                   ) : (
                     <button
-                      type="submit"
+                      type="button"
+                      onClick={() => {
+                        void handleOnboardingSubmit();
+                      }}
                       disabled={isSubmitting || !occupancyType}
                       className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold shadow-sm disabled:opacity-60 disabled:cursor-not-allowed transition cursor-pointer"
                     >

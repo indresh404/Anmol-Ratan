@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { Plus, Receipt, FileCheck, X, Check } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Plus, Receipt, X, Check, Search } from 'lucide-react';
 import { PageHeader } from '@/components/super-admin/PageHeader';
 import { StatCard } from '@/components/super-admin/StatCard';
 import { StatusBadge } from '@/components/super-admin/StatusBadge';
@@ -29,6 +29,8 @@ export function ExpensesClient() {
   const [description, setDescription] = useState('');
   const [method, setMethod] = useState<'' | PaymentMethod>('');
   const [notice, setNotice] = useState('');
+  const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('ALL');
 
   useEffect(() => {
     let active = true;
@@ -58,7 +60,23 @@ export function ExpensesClient() {
     };
   }, []);
 
-  const totalPaise = expenses.reduce((s, e) => s + e.amountPaise, 0);
+  const totalPaise = expenses.reduce((sum, expense) => sum + expense.amountPaise, 0);
+  const approvedExpenses = expenses.filter((expense) => expense.status === 'APPROVED');
+  const pendingExpenses = expenses.filter((expense) => expense.status === 'PENDING_APPROVAL');
+  const filteredExpenses = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return expenses.filter((expense) => {
+      if (categoryFilter !== 'ALL' && expense.category !== categoryFilter) return false;
+      if (!query) return true;
+      return [
+        expense.expenseCode,
+        expense.category,
+        expense.vendor,
+        expense.description,
+        expense.expenseDate,
+      ].some((value) => value.toLowerCase().includes(query));
+    });
+  }, [expenses, categoryFilter, search]);
 
   async function handleAddExpense(e: React.FormEvent) {
     e.preventDefault();
@@ -109,7 +127,7 @@ export function ExpensesClient() {
     <div className="space-y-6">
       <PageHeader
         title="Society Expenses"
-        description="Record and view building expenses like electricity, security, and repairs (Sample Data)"
+        description="Record payments made for society services, maintenance, and supplies."
         actions={
           <button
             type="button"
@@ -131,76 +149,118 @@ export function ExpensesClient() {
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <StatCard
-          title="Total Expenses (Dec)"
+          title="Total recorded"
           value={formatINR(totalPaise)}
-          subtitle={`${expenses.length} recorded entries`}
+          subtitle={`${expenses.length} expense records`}
           icon={Receipt}
           tone="blue"
         />
         <StatCard
-          title="Approved Expenses"
-          value={expenses.filter((e) => e.status === 'APPROVED').length}
-          subtitle="Verified bills"
+          title="Approved expenses"
+          value={formatINR(approvedExpenses.reduce((sum, expense) => sum + expense.amountPaise, 0))}
+          subtitle={`${approvedExpenses.length} approved records`}
           icon={Receipt}
           tone="emerald"
         />
         <StatCard
-          title="Pending Approval"
-          value={expenses.filter((e) => e.status === 'PENDING_APPROVAL').length}
-          subtitle="High-value threshold"
+          title="Awaiting review"
+          value={formatINR(pendingExpenses.reduce((sum, expense) => sum + expense.amountPaise, 0))}
+          subtitle={`${pendingExpenses.length} pending records`}
           icon={Receipt}
           tone="amber"
         />
       </div>
 
       <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+        <div className="flex flex-col sm:flex-row gap-3 p-4 border-b border-slate-100">
+          <label className="relative flex-1">
+            <span className="sr-only">Search expenses</span>
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search code, vendor, category, or description"
+              className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 text-sm"
+            />
+          </label>
+          <label>
+            <span className="sr-only">Filter by category</span>
+            <select
+              value={categoryFilter}
+              onChange={(event) => setCategoryFilter(event.target.value)}
+              className="w-full sm:w-auto px-3 py-2 rounded-lg border border-slate-200 text-sm bg-white"
+            >
+              <option value="ALL">All categories</option>
+              {CATEGORIES.map((item) => (
+                <option key={item} value={item}>
+                  {item}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-semibold text-slate-500 uppercase">
-                <th className="py-3 px-4">Code & Date</th>
+                <th className="py-3 px-4">Reference & date</th>
                 <th className="py-3 px-4">Category</th>
-                <th className="py-3 px-4">Vendor & Description</th>
-                <th className="py-3 px-4">Method</th>
+                <th className="py-3 px-4">Paid to</th>
+                <th className="py-3 px-4">Payment method</th>
                 <th className="py-3 px-4 text-right">Amount</th>
-                <th className="py-3 px-4">Doc</th>
                 <th className="py-3 px-4">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
-              {expenses.map((exp) => (
+              {filteredExpenses.map((exp) => (
                 <tr key={exp.id} className="hover:bg-slate-50">
                   <td className="py-3 px-4">
                     <p className="font-medium text-slate-900 text-xs">{exp.expenseCode}</p>
-                    <p className="text-[11px] text-slate-500">{exp.expenseDate}</p>
+                    <p className="text-[11px] text-slate-500">
+                      {exp.expenseDate
+                        ? new Date(`${exp.expenseDate}T00:00:00`).toLocaleDateString('en-IN', {
+                            day: 'numeric',
+                            month: 'short',
+                            year: 'numeric',
+                          })
+                        : 'Date not available'}
+                    </p>
                   </td>
                   <td className="py-3 px-4 text-xs font-medium text-slate-700">{exp.category}</td>
                   <td className="py-3 px-4">
                     <p className="font-medium text-slate-900 text-xs">{exp.vendor}</p>
-                    <p className="text-[11px] text-slate-500 max-w-xs truncate">
+                    <p className="text-[11px] text-slate-500 max-w-xs">
                       {exp.description}
                     </p>
                   </td>
                   <td className="py-3 px-4 text-xs text-slate-600">
-                    {exp.paymentMethod.replace('_', ' ')}
+                    {exp.paymentMethod.replace(/_/g, ' ')}
                   </td>
                   <td className="py-3 px-4 text-right font-semibold text-slate-900">
                     {formatINR(exp.amountPaise)}
                   </td>
-                  <td className="py-3 px-4 text-xs">
-                    {exp.hasDocument ? (
-                      <span className="inline-flex items-center gap-1 text-emerald-700">
-                        <FileCheck className="w-3.5 h-3.5" /> Yes
-                      </span>
-                    ) : (
-                      <span className="text-slate-400">No</span>
-                    )}
-                  </td>
                   <td className="py-3 px-4">
-                    <StatusBadge status={exp.status} />
+                    <StatusBadge
+                      status={exp.status === 'PENDING_APPROVAL' ? 'PENDING' : exp.status}
+                    />
                   </td>
                 </tr>
               ))}
+              {filteredExpenses.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="py-12 px-4 text-center">
+                    <p className="text-sm font-medium text-slate-700">
+                      {expenses.length === 0 ? 'No expenses recorded yet' : 'No matching expenses'}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {expenses.length === 0
+                        ? 'Add an expense to start keeping track of society spending.'
+                        : 'Try a different search or select another category.'}
+                    </p>
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
@@ -213,7 +273,12 @@ export function ExpensesClient() {
             className="bg-white rounded-xl border border-slate-200 shadow-xl max-w-md w-full p-6 space-y-4"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold text-slate-900">Add Society Expense</h3>
+              <div>
+                <h3 className="text-base font-semibold text-slate-900">Record a society expense</h3>
+                <p className="mt-1 text-xs text-slate-500">
+                  The expense date is set to today automatically.
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => setShowAdd(false)}
@@ -286,7 +351,7 @@ export function ExpensesClient() {
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Description
+                  What was this expense for?
                 </label>
                 <textarea
                   rows={2}
